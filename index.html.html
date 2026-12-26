@@ -1,0 +1,2423 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>UniFlow</title>
+    <!-- Telegram WebApp SDK -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+                    },
+                    colors: {
+                        uf: {
+                            bg: '#0E0E10',
+                            card: '#18181C',
+                            elevated: '#222228',
+                            lime: '#C6F954',
+                            limeDim: 'rgba(198, 249, 84, 0.14)',
+                            coral: '#FF8C7A',
+                            coralDim: 'rgba(255, 140, 122, 0.14)',
+                            emerald: '#34D399',
+                            emeraldDim: 'rgba(52, 211, 153, 0.14)',
+                            muted: '#8E929B',
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        :root {
+            color-scheme: dark;
+        }
+        body {
+            background-color: #08080A;
+            color: #FFFFFF;
+            font-family: 'Inter', -apple-system, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+        }
+        .uf-border {
+            border: 1px solid rgba(255, 255, 255, 0.07);
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .fade-in { animation: fadeIn 0.18s ease-out forwards; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .sheet-enter { animation: sheetIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        @keyframes sheetIn {
+            from { opacity: 0; transform: translateY(28px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .toast-enter { animation: toastIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        @keyframes toastIn {
+            from { opacity: 0; transform: translate(-50%, -14px) scale(0.95); }
+            to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        }
+        @keyframes pulseDot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.8); }
+        }
+        .sync-pulse { animation: pulseDot 1.1s ease-in-out infinite; }
+    </style>
+</head>
+<body class="flex justify-center min-h-[100dvh]">
+
+    <!-- Экран первоначальной синхронизации -->
+    <div id="splash-screen" class="fixed inset-0 z-50 bg-uf-bg flex flex-col items-center justify-center transition-opacity duration-300">
+        <div class="w-14 h-14 rounded-2xl bg-uf-lime text-uf-bg flex items-center justify-center font-extrabold text-[22px] shadow-lg mb-3.5 tracking-tight">
+            UF
+        </div>
+        <div class="text-[19px] font-extrabold tracking-tight text-white">UniFlow</div>
+        <div class="text-[13px] text-uf-muted mt-1.5 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-uf-lime sync-pulse"></span>
+            <span>Загрузка данных...</span>
+        </div>
+    </div>
+
+    <!-- Мобильный контейнер -->
+    <div id="app" class="relative w-full max-w-[460px] mx-auto min-h-[100dvh] bg-uf-bg flex flex-col shadow-2xl border-x border-white/[0.05] overflow-x-hidden">
+
+        <!-- Шапка -->
+        <header class="sticky top-0 z-30 bg-uf-bg/85 backdrop-blur-md px-4 pt-3 pb-2.5 flex items-center justify-between border-b border-white/[0.06]">
+            <button onclick="showSyncInfoToast()" class="h-9 px-3 rounded-full bg-uf-card hover:bg-uf-elevated active:scale-95 transition flex items-center gap-2 uf-border" aria-label="Статус облака">
+                <span id="sync-dot" class="w-2 h-2 rounded-full bg-uf-muted"></span>
+                <span id="sync-label" class="text-[12px] font-medium text-uf-muted">Локально</span>
+            </button>
+
+            <div class="text-center leading-tight">
+                <div class="text-[17px] font-extrabold tracking-tight text-white">UniFlow</div>
+                <div class="text-[11px] text-uf-muted font-medium">мини-приложение</div>
+            </div>
+
+            <button onclick="switchTab('profile')" class="w-9 h-9 rounded-full bg-uf-card hover:bg-uf-elevated active:scale-95 transition flex items-center justify-center uf-border" aria-label="Профиль">
+                <svg class="w-5 h-5 text-white/85" fill="currentColor" viewBox="0 0 24 24">
+                    <circle cx="5" cy="12" r="1.75"/>
+                    <circle cx="12" cy="12" r="1.75"/>
+                    <circle cx="19" cy="12" r="1.75"/>
+                </svg>
+            </button>
+        </header>
+
+        <!-- Основной контент -->
+        <main id="content" class="flex-1 px-4 pt-3 pb-48 overflow-y-auto no-scrollbar"></main>
+
+        <!-- Умная строка ввода (видна на «Сегодня» и «Деньги») -->
+        <div id="smart-bar-wrap" class="fixed bottom-[70px] left-1/2 -translate-x-1/2 w-full max-w-[460px] z-30 px-4 pt-2 pb-2.5 bg-gradient-to-t from-uf-bg via-uf-bg/95 to-transparent">
+            <!-- Живой предпросмотр распознавания -->
+            <div id="smart-preview" class="hidden mb-2 flex items-center"></div>
+            <form id="smart-input-form" onsubmit="handleSmartSubmit(event)" class="flex items-center gap-2.5">
+                <div class="flex-1 relative">
+                    <input
+                        id="smart-input"
+                        type="text"
+                        oninput="updateSmartPreview()"
+                        placeholder="+5000 стипендия · шавуха 300 · сдать лабу"
+                        autocomplete="off"
+                        class="w-full h-12 bg-uf-elevated uf-border focus:border-uf-lime/70 focus:outline-none rounded-full px-4 text-[13.5px] text-white placeholder-[#6d717c] transition shadow-lg"
+                    />
+                </div>
+                <button
+                    type="submit"
+                    class="w-12 h-12 shrink-0 rounded-full bg-uf-lime hover:brightness-105 active:scale-95 text-uf-bg transition flex items-center justify-center shadow-lg"
+                    aria-label="Добавить"
+                >
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/>
+                    </svg>
+                </button>
+            </form>
+        </div>
+
+        <!-- Нижняя навигация -->
+        <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[460px] z-30 h-[70px] bg-[#121216]/95 backdrop-blur-lg border-t border-white/[0.07] flex items-center justify-around px-1">
+            <button onclick="switchTab('today')" id="nav-today" class="flex flex-col items-center justify-center gap-1 flex-1 h-full transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="9"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/>
+                </svg>
+                <span class="text-[11px] font-medium">Сегодня</span>
+            </button>
+
+            <button onclick="switchTab('study')" id="nav-study" class="flex flex-col items-center justify-center gap-1 flex-1 h-full transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                </svg>
+                <span class="text-[11px] font-medium">Учёба</span>
+            </button>
+
+            <button onclick="switchTab('money')" id="nav-money" class="flex flex-col items-center justify-center gap-1 flex-1 h-full transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <rect x="3" y="5" width="18" height="14" rx="2.5"/>
+                    <path stroke-linecap="round" d="M3 10h18"/>
+                </svg>
+                <span class="text-[11px] font-medium">Деньги</span>
+            </button>
+
+            <button onclick="switchTab('profile')" id="nav-profile" class="flex flex-col items-center justify-center gap-1 flex-1 h-full transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <circle cx="12" cy="8" r="4"/>
+                    <path stroke-linecap="round" d="M5 20c1.5-3.5 4.2-5 7-5s5.5 1.5 7 5"/>
+                </svg>
+                <span class="text-[11px] font-medium">Я</span>
+            </button>
+        </nav>
+
+        <!-- Универсальный контейнер модалок (Bottom Sheet) -->
+        <div id="modal-backdrop" onclick="if(event.target===this) closeModal()" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm">
+            <div id="modal-box" class="sheet-enter w-full max-w-[460px] bg-uf-card border-t sm:border border-white/10 rounded-t-[28px] sm:rounded-[28px] p-5 shadow-2xl max-h-[88dvh] overflow-y-auto no-scrollbar"></div>
+        </div>
+
+        <!-- Тост-уведомления -->
+        <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[#23252C] border border-white/15 text-white px-4 py-2.5 rounded-full text-[13px] font-medium shadow-2xl whitespace-nowrap max-w-[92vw] truncate"></div>
+
+        <!-- Скрытый input для импорта JSON -->
+        <input id="import-json-input" type="file" accept="application/json" class="hidden" onchange="handleImportJSON(event)" />
+    </div>
+
+    <script>
+        /* =====================================================================
+           1. CONFIG & DEFAULTS (schemaVersion: 3)
+        ===================================================================== */
+        const SCHEMA_VERSION = 3;
+        const V3_LOCAL_KEY = 'uniflow_state_v3';
+        const V3_META_KEY = 'uf_v3_meta';
+        const V3_CHUNK_PREFIX = 'uf_v3_c_';
+
+        // Старые ключи DayPilot v2 для бесшовной миграции
+        const V2_LOCAL_KEYS = ['daypilot_state_v2', 'daypilot_v2'];
+        const V2_META_KEY = 'dp_v2_meta';
+        const V2_CHUNK_PREFIX = 'dp_v2_c_';
+        const MAX_CHUNK_BYTES = 3500;
+
+        const WEEK_DAYS = [
+            { idx: 1, short: 'Пн', full: 'Понедельник' },
+            { idx: 2, short: 'Вт', full: 'Вторник' },
+            { idx: 3, short: 'Ср', full: 'Среда' },
+            { idx: 4, short: 'Чт', full: 'Четверг' },
+            { idx: 5, short: 'Пт', full: 'Пятница' },
+            { idx: 6, short: 'Сб', full: 'Суббота' },
+        ];
+
+        const COURSE_OPTIONS = ['1', '2', '3', '4', '5', '6', 'Маг'];
+
+        const CUSTOM_COLOR_PALETTE = [
+            '#38BDF8', '#A78BFA', '#F472B6', '#FB923C', '#2DD4BF',
+            '#FACC15', '#818CF8', '#FB7185', '#4ADE80', '#C084FC'
+        ];
+
+        function getDefaultCategories() {
+            return {
+                income: [
+                    { id: 'inc_stipend', name: 'Стипендия', color: '#34D399', isCustom: false },
+                    { id: 'inc_transfer', name: 'Перевод', color: '#60A5FA', isCustom: false },
+                    { id: 'inc_job', name: 'Подработка', color: '#C6F954', isCustom: false },
+                    { id: 'inc_gift', name: 'Подарок', color: '#F472B6', isCustom: false },
+                    { id: 'inc_other', name: 'Прочее', color: '#8E929B', isCustom: false },
+                ],
+                expense: [
+                    { id: 'exp_food', name: 'Еда', color: '#F59E0B', isCustom: false },
+                    { id: 'exp_transport', name: 'Транспорт', color: '#60A5FA', isCustom: false },
+                    { id: 'exp_study', name: 'Учёба', color: '#C6F954', isCustom: false },
+                    { id: 'exp_fun', name: 'Развлечения', color: '#A78BFA', isCustom: false },
+                    { id: 'exp_other', name: 'Прочее', color: '#8E929B', isCustom: false },
+                ]
+            };
+        }
+
+        function getEmptyState() {
+            return {
+                schemaVersion: SCHEMA_VERSION,
+                updatedAt: 0,
+                profile: {
+                    university: '',
+                    specialty: '',
+                    course: '',
+                    group: ''
+                },
+                budget: {
+                    dailyLimit: 0,
+                    cashOnHand: 0
+                },
+                categories: getDefaultCategories(),
+                transactions: [],
+                tasks: [],
+                summaries: {},
+                schedule: { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] },
+                skippedClasses: {},
+                exams: []
+            };
+        }
+
+        // UI-состояние (не требует сохранения в облако)
+        const todayWeekday = new Date().getDay();
+        const ui = {
+            activeTab: 'today',
+            selectedDate: toISODate(new Date()),
+            studySubTab: 'schedule', // 'schedule' | 'exams'
+            selectedWeekday: (todayWeekday >= 1 && todayWeekday <= 6) ? todayWeekday : 1,
+            moneySheet: 'expense',   // 'income' | 'expense'
+            moneyPeriod: 'day',      // 'day' | 'month'
+            modalTxType: 'expense',
+            modalSelectedCatId: '',
+            modalShowNewCat: false,
+            showCustomCatsPanel: false
+        };
+
+        let state = getEmptyState();
+
+        /* =====================================================================
+           2. TELEGRAM WEBAPP SDK & HAPTICS
+        ===================================================================== */
+        const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+
+        function initTelegramSDK() {
+            if (!tg) return;
+            try {
+                tg.ready();
+                tg.expand();
+                if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor('#0E0E10');
+                if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor('#0E0E10');
+            } catch (e) {
+                console.warn('Telegram SDK init warning:', e);
+            }
+        }
+
+        function hapticImpact(style = 'light') {
+            try { tg?.HapticFeedback?.impactOccurred(style); } catch (e) {}
+        }
+
+        function hapticNotify(type = 'success') {
+            try { tg?.HapticFeedback?.notificationOccurred(type); } catch (e) {}
+        }
+
+        function getTelegramUser() {
+            return tg?.initDataUnsafe?.user || null;
+        }
+
+        /* =====================================================================
+           3. STORAGE ENGINE & MIGRATION (v2 -> v3)
+        ===================================================================== */
+        const CloudStorageEngine = {
+            syncStatus: 'local', // 'syncing' | 'synced' | 'local' | 'error'
+            lastSyncedAt: null,
+            chunksCount: 0,
+            totalBytes: 0,
+            saveTimer: null,
+            _encoder: new TextEncoder(),
+
+            isCloudSupported() {
+                if (!tg || !tg.CloudStorage || typeof tg.CloudStorage.getItem !== 'function') return false;
+                if (typeof tg.isVersionAtLeast === 'function') return tg.isVersionAtLeast('6.9');
+                return parseFloat(tg.version || '0') >= 6.9;
+            },
+
+            splitUtf8Chunks(str, maxBytes = MAX_CHUNK_BYTES) {
+                const chunks = [];
+                let current = '';
+                let currentBytes = 0;
+                for (const char of str) {
+                    const charBytes = this._encoder.encode(char).length;
+                    if (currentBytes + charBytes > maxBytes) {
+                        chunks.push(current);
+                        current = char;
+                        currentBytes = charBytes;
+                    } else {
+                        current += char;
+                        currentBytes += charBytes;
+                    }
+                }
+                if (current.length > 0 || chunks.length === 0) chunks.push(current);
+                return chunks;
+            },
+
+            _getItem(key) {
+                return new Promise((resolve, reject) => {
+                    tg.CloudStorage.getItem(key, (err, value) => err ? reject(err) : resolve(value));
+                });
+            },
+            _getItems(keys) {
+                return new Promise((resolve, reject) => {
+                    if (!keys.length) return resolve({});
+                    tg.CloudStorage.getItems(keys, (err, values) => err ? reject(err) : resolve(values || {}));
+                });
+            },
+            _setItem(key, value) {
+                return new Promise((resolve, reject) => {
+                    tg.CloudStorage.setItem(key, value, (err, ok) => err ? reject(err) : resolve(ok));
+                });
+            },
+            _removeItems(keys) {
+                return new Promise((resolve, reject) => {
+                    if (!keys.length) return resolve(true);
+                    tg.CloudStorage.removeItems(keys, (err, ok) => err ? reject(err) : resolve(ok));
+                });
+            },
+            _getKeys() {
+                return new Promise((resolve, reject) => {
+                    tg.CloudStorage.getKeys((err, keys) => err ? reject(err) : resolve(keys || []));
+                });
+            },
+
+            setStatus(status) {
+                this.syncStatus = status;
+                updateSyncUI();
+            },
+
+            readLocal(key = V3_LOCAL_KEY) {
+                try {
+                    const raw = localStorage.getItem(key);
+                    return raw ? JSON.parse(raw) : null;
+                } catch (e) {
+                    return null;
+                }
+            },
+
+            readLegacyLocal() {
+                for (const key of V2_LOCAL_KEYS) {
+                    const data = this.readLocal(key);
+                    if (data) return data;
+                }
+                return null;
+            },
+
+            writeLocal(dataObj) {
+                try {
+                    const json = JSON.stringify(dataObj);
+                    localStorage.setItem(V3_LOCAL_KEY, json);
+                    this.totalBytes = this._encoder.encode(json).length;
+                } catch (e) {
+                    console.warn('localStorage write error:', e);
+                }
+            },
+
+            async readCloudByPrefix(metaKey, chunkPrefix) {
+                const metaRaw = await this._getItem(metaKey);
+                if (!metaRaw) return null;
+                const meta = JSON.parse(metaRaw);
+                const count = Number(meta.chunks) || 0;
+                const keys = Array.from({ length: count }, (_, i) => `${chunkPrefix}${i}`);
+                const chunkMap = await this._getItems(keys);
+                const reassembled = keys.map(k => chunkMap[k] || '').join('');
+                const data = JSON.parse(reassembled);
+                return { data, meta, count, bytes: meta.bytes || this._encoder.encode(reassembled).length };
+            },
+
+            async load() {
+                const localV3 = this.readLocal(V3_LOCAL_KEY);
+
+                if (!this.isCloudSupported()) {
+                    this.setStatus('local');
+                    if (localV3) {
+                        const normalized = normalizeOrMigrateState(localV3);
+                        this.writeLocal(normalized);
+                        return normalized;
+                    }
+                    const legacyLocal = this.readLegacyLocal();
+                    if (legacyLocal) {
+                        const migrated = normalizeOrMigrateState(legacyLocal);
+                        this.writeLocal(migrated);
+                        return migrated;
+                    }
+                    return getEmptyState();
+                }
+
+                this.setStatus('syncing');
+                try {
+                    // 1. Пробуем загрузить UniFlow v3 из облака
+                    const cloudV3 = await this.readCloudByPrefix(V3_META_KEY, V3_CHUNK_PREFIX);
+                    if (cloudV3) {
+                        this.chunksCount = cloudV3.count;
+                        this.totalBytes = cloudV3.bytes;
+                        this.lastSyncedAt = cloudV3.meta.updatedAt || Date.now();
+
+                        const localTs = localV3?.updatedAt || 0;
+                        const cloudTs = cloudV3.data?.updatedAt || cloudV3.meta.updatedAt || 0;
+
+                        if (localV3 && localTs > cloudTs) {
+                            const normalized = normalizeOrMigrateState(localV3);
+                            this.writeLocal(normalized);
+                            await this.pushToCloud(normalized);
+                            return normalized;
+                        } else {
+                            const normalized = normalizeOrMigrateState(cloudV3.data);
+                            this.writeLocal(normalized);
+                            this.setStatus('synced');
+                            return normalized;
+                        }
+                    }
+
+                    // 2. Если v3 в облаке нет — проверяем старые ключи DayPilot v2 для миграции
+                    const cloudV2 = await this.readCloudByPrefix(V2_META_KEY, V2_CHUNK_PREFIX);
+                    if (cloudV2) {
+                        const migrated = normalizeOrMigrateState(cloudV2.data);
+                        migrated.updatedAt = Date.now();
+                        this.writeLocal(migrated);
+                        await this.pushToCloud(migrated);
+                        return migrated;
+                    }
+
+                    // 3. Если облако пустое — проверяем локальные данные (v3 или v2)
+                    const fallbackLocal = localV3 || this.readLegacyLocal();
+                    if (fallbackLocal) {
+                        const migrated = normalizeOrMigrateState(fallbackLocal);
+                        migrated.updatedAt = Date.now();
+                        this.writeLocal(migrated);
+                        await this.pushToCloud(migrated);
+                        return migrated;
+                    }
+
+                    this.chunksCount = 0;
+                    this.totalBytes = 0;
+                    this.lastSyncedAt = Date.now();
+                    this.setStatus('synced');
+                    return getEmptyState();
+                } catch (e) {
+                    console.error('CloudStorage load error:', e);
+                    this.setStatus('error');
+                    const fallback = localV3 || this.readLegacyLocal();
+                    return fallback ? normalizeOrMigrateState(fallback) : getEmptyState();
+                }
+            },
+
+            scheduleSave(dataObj) {
+                dataObj.schemaVersion = SCHEMA_VERSION;
+                dataObj.updatedAt = Date.now();
+                this.writeLocal(dataObj);
+
+                if (!this.isCloudSupported()) {
+                    this.setStatus('local');
+                    return;
+                }
+
+                this.setStatus('syncing');
+                clearTimeout(this.saveTimer);
+                this.saveTimer = setTimeout(() => {
+                    this.pushToCloud(dataObj);
+                }, 700);
+            },
+
+            async pushToCloud(dataObj) {
+                if (!this.isCloudSupported()) {
+                    this.setStatus('local');
+                    return false;
+                }
+                this.setStatus('syncing');
+                try {
+                    const serialized = JSON.stringify(dataObj);
+                    const totalBytes = this._encoder.encode(serialized).length;
+                    const chunks = this.splitUtf8Chunks(serialized, MAX_CHUNK_BYTES);
+
+                    let oldChunksCount = this.chunksCount;
+                    try {
+                        const oldMetaRaw = await this._getItem(V3_META_KEY);
+                        if (oldMetaRaw) oldChunksCount = JSON.parse(oldMetaRaw).chunks || 0;
+                    } catch (e) {}
+
+                    await Promise.all(
+                        chunks.map((chunkStr, idx) => this._setItem(`${V3_CHUNK_PREFIX}${idx}`, chunkStr))
+                    );
+
+                    const now = Date.now();
+                    const meta = {
+                        chunks: chunks.length,
+                        updatedAt: dataObj.updatedAt || now,
+                        bytes: totalBytes
+                    };
+                    await this._setItem(V3_META_KEY, JSON.stringify(meta));
+
+                    if (oldChunksCount > chunks.length) {
+                        const obsolete = [];
+                        for (let i = chunks.length; i < oldChunksCount; i++) {
+                            obsolete.push(`${V3_CHUNK_PREFIX}${i}`);
+                        }
+                        await this._removeItems(obsolete);
+                    }
+
+                    this.chunksCount = chunks.length;
+                    this.totalBytes = totalBytes;
+                    this.lastSyncedAt = now;
+                    this.setStatus('synced');
+                    return true;
+                } catch (e) {
+                    console.error('CloudStorage push error:', e);
+                    this.setStatus('error');
+                    return false;
+                }
+            },
+
+            async clearAll() {
+                clearTimeout(this.saveTimer);
+                try {
+                    localStorage.removeItem(V3_LOCAL_KEY);
+                    V2_LOCAL_KEYS.forEach(k => localStorage.removeItem(k));
+                } catch (e) {}
+                this.chunksCount = 0;
+                this.totalBytes = 0;
+
+                if (!this.isCloudSupported()) {
+                    this.setStatus('local');
+                    return;
+                }
+                this.setStatus('syncing');
+                try {
+                    const allKeys = await this._getKeys();
+                    const keysToRemove = allKeys.filter(k =>
+                        k === V3_META_KEY || k.startsWith(V3_CHUNK_PREFIX) ||
+                        k === V2_META_KEY || k.startsWith(V2_CHUNK_PREFIX)
+                    );
+                    if (keysToRemove.length > 0) await this._removeItems(keysToRemove);
+                    this.lastSyncedAt = Date.now();
+                    this.setStatus('synced');
+                } catch (e) {
+                    console.error('CloudStorage clear error:', e);
+                    this.setStatus('error');
+                }
+            }
+        };
+
+        /**
+         * Миграция старых данных (DayPilot v2) в UniFlow v3 и нормализация структуры
+         */
+        function normalizeOrMigrateState(raw) {
+            const base = getEmptyState();
+            if (!raw || typeof raw !== 'object') return base;
+
+            // Уже v3
+            if (raw.schemaVersion === 3) {
+                return {
+                    ...base,
+                    ...raw,
+                    schemaVersion: 3,
+                    profile: { ...base.profile, ...(raw.profile || {}) },
+                    budget: {
+                        dailyLimit: Number(raw.budget?.dailyLimit) || 0,
+                        cashOnHand: Number(raw.budget?.cashOnHand) || 0
+                    },
+                    categories: {
+                        income: Array.isArray(raw.categories?.income) && raw.categories.income.length ? raw.categories.income : base.categories.income,
+                        expense: Array.isArray(raw.categories?.expense) && raw.categories.expense.length ? raw.categories.expense : base.categories.expense,
+                    },
+                    transactions: Array.isArray(raw.transactions) ? raw.transactions : [],
+                    tasks: Array.isArray(raw.tasks) ? raw.tasks : [],
+                    summaries: raw.summaries && typeof raw.summaries === 'object' ? raw.summaries : {},
+                    schedule: { ...base.schedule, ...(raw.schedule || {}) },
+                    skippedClasses: raw.skippedClasses && typeof raw.skippedClasses === 'object' ? raw.skippedClasses : {},
+                    exams: Array.isArray(raw.exams) ? raw.exams : []
+                };
+            }
+
+            // Миграция из v2 (DayPilot)
+            const migrated = getEmptyState();
+            migrated.updatedAt = raw.updatedAt || Date.now();
+            migrated.budget.dailyLimit = Number(raw.budget?.dailyLimit) || 0;
+            migrated.budget.cashOnHand = Number(raw.budget?.cashOnHand) || 0;
+            // nextTransferDate намеренно удаляется
+
+            // Миграция задач (tasksByDate -> flat tasks array)
+            if (raw.tasksByDate && typeof raw.tasksByDate === 'object') {
+                Object.entries(raw.tasksByDate).forEach(([date, list]) => {
+                    if (Array.isArray(list)) {
+                        list.forEach(t => {
+                            migrated.tasks.push({
+                                id: t.id || Date.now() + Math.random(),
+                                date,
+                                title: t.title || 'Задача',
+                                time: t.time || '',
+                                duration: t.duration || '',
+                                note: t.note || '',
+                                done: Boolean(t.done)
+                            });
+                        });
+                    }
+                });
+            } else if (Array.isArray(raw.tasks)) {
+                migrated.tasks = raw.tasks;
+            }
+
+            // Миграция итогов дня (notesByDate -> summaries)
+            if (raw.notesByDate && typeof raw.notesByDate === 'object') {
+                Object.entries(raw.notesByDate).forEach(([date, val]) => {
+                    if (typeof val === 'string' && val.trim()) migrated.summaries[date] = val.trim();
+                    else if (val && typeof val.text === 'string' && val.text.trim()) {
+                        migrated.summaries[date] = (val.mood ? val.mood + ' ' : '') + val.text.trim();
+                    }
+                });
+            } else if (raw.summaries && typeof raw.summaries === 'object') {
+                migrated.summaries = raw.summaries;
+            }
+
+            // Миграция расписания (title -> subject)
+            if (raw.schedule && typeof raw.schedule === 'object') {
+                [1, 2, 3, 4, 5, 6].forEach(wd => {
+                    if (Array.isArray(raw.schedule[wd])) {
+                        migrated.schedule[wd] = raw.schedule[wd].map(c => ({
+                            id: c.id || Date.now() + Math.random(),
+                            subject: c.subject || c.title || 'Предмет',
+                            type: c.type || 'Лекция',
+                            start: c.start || '09:00',
+                            end: c.end || '10:35',
+                            teacher: c.teacher || '',
+                            room: c.room || ''
+                        }));
+                    }
+                });
+            }
+
+            // Миграция пропущенных пар
+            if (raw.skippedByDate && typeof raw.skippedByDate === 'object') {
+                migrated.skippedClasses = raw.skippedByDate;
+            } else if (raw.skippedClasses && typeof raw.skippedClasses === 'object') {
+                migrated.skippedClasses = raw.skippedClasses;
+            }
+
+            // Миграция экзаменов / дедлайнов
+            const oldExams = Array.isArray(raw.exams) ? raw.exams : (Array.isArray(raw.deadlines) ? raw.deadlines : []);
+            migrated.exams = oldExams.map(ex => ({
+                id: ex.id || Date.now() + Math.random(),
+                subject: ex.subject || 'Экзамен',
+                date: ex.date || toISODate(new Date()),
+                note: ex.note || '',
+                done: Boolean(ex.done)
+            }));
+
+            // Миграция старых трат (expenses -> transactions)
+            if (Array.isArray(raw.expenses)) {
+                raw.expenses.forEach(exp => {
+                    const catName = (exp.category || 'Прочее').trim();
+                    let cat = migrated.categories.expense.find(c => c.name.toLowerCase() === catName.toLowerCase());
+                    if (!cat) {
+                        if (catName.toLowerCase() === 'другое') {
+                            cat = migrated.categories.expense.find(c => c.id === 'exp_other');
+                        } else {
+                            cat = {
+                                id: 'exp_custom_' + Math.random().toString(36).slice(2, 8),
+                                name: catName,
+                                color: CUSTOM_COLOR_PALETTE[migrated.categories.expense.length % CUSTOM_COLOR_PALETTE.length],
+                                isCustom: true
+                            };
+                            migrated.categories.expense.push(cat);
+                        }
+                    }
+                    migrated.transactions.push({
+                        id: exp.id || Date.now() + Math.random(),
+                        type: 'expense',
+                        title: exp.title || 'Трата',
+                        amount: Math.round(Number(exp.amount) || 0),
+                        categoryId: cat.id,
+                        date: exp.date || toISODate(new Date()),
+                        time: exp.time || '12:00',
+                        createdAt: exp.id || Date.now()
+                    });
+                });
+            }
+
+            return migrated;
+        }
+
+        function saveState() {
+            CloudStorageEngine.scheduleSave(state);
+        }
+
+        /* =====================================================================
+           4. UTILITIES
+        ===================================================================== */
+        function toISODate(d) {
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+
+        function parseISODate(str) {
+            const [y, m, d] = str.split('-').map(Number);
+            return new Date(y, m - 1, d);
+        }
+
+        function getNowTime() {
+            const d = new Date();
+            return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        }
+
+        function timeToMin(t) {
+            if (!t) return 0;
+            const [h, m] = t.split(':').map(Number);
+            return h * 60 + m;
+        }
+
+        function formatDuration(mins) {
+            const h = Math.floor(mins / 60);
+            const m = mins % 60;
+            if (h > 0 && m > 0) return `${h} ч ${m} мин`;
+            if (h > 0) return `${h} ч`;
+            return `${m} мин`;
+        }
+
+        function formatRub(num) {
+            const sign = num < 0 ? '−' : '';
+            const abs = Math.round(Math.abs(num));
+            return sign + abs.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ₽';
+        }
+
+        function esc(str) {
+            return String(str ?? '').replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        function getDaysDiff(isoTarget) {
+            if (!isoTarget) return null;
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const target = parseISODate(isoTarget);
+            return Math.round((target - today) / (1000 * 60 * 60 * 24));
+        }
+
+        function formatDayHeader(iso) {
+            const d = parseISODate(iso);
+            const todayISO = toISODate(new Date());
+            const diff = getDaysDiff(iso);
+            const days = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
+            const months = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+            const fullDate = `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]}`;
+            let title = days[d.getDay()];
+            if (iso === todayISO) title = 'Сегодня';
+            else if (diff === 1) title = 'Завтра';
+            else if (diff === -1) title = 'Вчера';
+            return { fullDate, title, weekday: d.getDay() };
+        }
+
+        function formatSyncTime(ts) {
+            if (!ts) return '—';
+            const d = new Date(ts);
+            return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+        }
+
+        function updateSyncUI() {
+            const dot = document.getElementById('sync-dot');
+            const label = document.getElementById('sync-label');
+            if (!dot || !label) return;
+
+            dot.className = 'w-2 h-2 rounded-full';
+            if (CloudStorageEngine.syncStatus === 'syncing') {
+                dot.classList.add('bg-amber-400', 'sync-pulse');
+                label.textContent = 'Синхр...';
+                label.className = 'text-[12px] font-medium text-amber-400';
+            } else if (CloudStorageEngine.syncStatus === 'synced') {
+                dot.classList.add('bg-uf-lime');
+                label.textContent = 'В облаке';
+                label.className = 'text-[12px] font-medium text-uf-lime';
+            } else if (CloudStorageEngine.syncStatus === 'error') {
+                dot.classList.add('bg-uf-coral');
+                label.textContent = 'Ошибка';
+                label.className = 'text-[12px] font-medium text-uf-coral';
+            } else {
+                dot.classList.add('bg-uf-muted');
+                label.textContent = 'Локально';
+                label.className = 'text-[12px] font-medium text-uf-muted';
+            }
+        }
+
+        function showSyncInfoToast() {
+            hapticImpact('light');
+            const kb = (CloudStorageEngine.totalBytes / 1024).toFixed(2);
+            if (CloudStorageEngine.isCloudSupported()) {
+                showToast(`Telegram Cloud · ${kb} КБ (${CloudStorageEngine.chunksCount} ч.)`);
+            } else {
+                showToast(`Браузер (локально) · ${kb} КБ`);
+            }
+        }
+
+        async function manualSyncNow() {
+            hapticImpact('light');
+            if (!CloudStorageEngine.isCloudSupported()) {
+                showToast('Облако доступно внутри Telegram');
+                return;
+            }
+            const ok = await CloudStorageEngine.pushToCloud(state);
+            if (ok) {
+                hapticNotify('success');
+                showToast('Синхронизировано с Telegram Cloud');
+                render();
+            } else {
+                showToast('Не удалось синхронизировать');
+            }
+        }
+
+        let toastTimer;
+        function showToast(msg) {
+            const el = document.getElementById('toast');
+            el.textContent = msg;
+            el.classList.remove('hidden', 'toast-enter');
+            void el.offsetWidth;
+            el.classList.add('toast-enter');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+        }
+
+        function openModal(html) {
+            document.getElementById('modal-box').innerHTML = html;
+            document.getElementById('modal-backdrop').classList.remove('hidden');
+        }
+        function closeModal() {
+            document.getElementById('modal-backdrop').classList.add('hidden');
+        }
+
+        /* =====================================================================
+           5. FINANCE & CATEGORIES ENGINE
+        ===================================================================== */
+        function getCategoryById(type, id) {
+            const list = state.categories[type] || [];
+            return list.find(c => c.id === id) || list[list.length - 1] || { id: 'other', name: 'Прочее', color: '#8E929B' };
+        }
+
+        function createCustomCategory(type, rawName) {
+            const name = rawName.trim();
+            if (!name) {
+                showToast('Введите название категории');
+                return null;
+            }
+            const list = state.categories[type];
+            const duplicate = list.find(c => c.name.toLowerCase() === name.toLowerCase());
+            if (duplicate) {
+                showToast('Такая категория уже есть');
+                return duplicate;
+            }
+            const color = CUSTOM_COLOR_PALETTE[list.length % CUSTOM_COLOR_PALETTE.length];
+            const newCat = {
+                id: `${type === 'income' ? 'inc' : 'exp'}_${Date.now().toString(36)}`,
+                name,
+                color,
+                isCustom: true
+            };
+            // Вставляем перед "Прочее"
+            const otherIdx = list.findIndex(c => c.name.toLowerCase() === 'прочее');
+            if (otherIdx >= 0) list.splice(otherIdx, 0, newCat);
+            else list.push(newCat);
+
+            saveState();
+            return newCat;
+        }
+
+        function deleteCustomCategory(type, catId) {
+            const list = state.categories[type];
+            const cat = list.find(c => c.id === catId);
+            if (!cat || !cat.isCustom) return;
+            const fallbackId = (list.find(c => c.name.toLowerCase() === 'прочее') || list[0]).id;
+            state.transactions.forEach(tx => {
+                if (tx.type === type && tx.categoryId === catId) tx.categoryId = fallbackId;
+            });
+            state.categories[type] = list.filter(c => c.id !== catId);
+            saveState();
+            hapticImpact('light');
+            showToast(`Категория «${cat.name}» удалена`);
+            render();
+        }
+
+        function addTransaction({ type, title, amount, categoryId, date, time }) {
+            const cleanAmount = Math.round(Math.abs(Number(amount) || 0));
+            if (cleanAmount <= 0) return null;
+
+            const tx = {
+                id: Date.now() + Math.floor(Math.random() * 1000),
+                type,
+                title: (title || (type === 'income' ? 'Доход' : 'Трата')).trim(),
+                amount: cleanAmount,
+                categoryId,
+                date: date || ui.selectedDate,
+                time: time || getNowTime(),
+                createdAt: Date.now()
+            };
+            state.transactions.unshift(tx);
+
+            // Автообновление баланса «На руках»
+            if (type === 'income') {
+                state.budget.cashOnHand = Math.round((state.budget.cashOnHand || 0) + cleanAmount);
+            } else {
+                state.budget.cashOnHand = Math.round((state.budget.cashOnHand || 0) - cleanAmount);
+            }
+
+            saveState();
+            return tx;
+        }
+
+        function deleteTransaction(id) {
+            const tx = state.transactions.find(x => x.id === id);
+            if (!tx) return;
+            state.transactions = state.transactions.filter(x => x.id !== id);
+            // Откат влияния на баланс «На руках»
+            if (tx.type === 'income') {
+                state.budget.cashOnHand = Math.round((state.budget.cashOnHand || 0) - tx.amount);
+            } else {
+                state.budget.cashOnHand = Math.round((state.budget.cashOnHand || 0) + tx.amount);
+            }
+            hapticImpact('light');
+            saveState();
+            showToast(tx.type === 'income' ? 'Доход удалён' : 'Трата удалена');
+            render();
+        }
+
+        function getFinanceSummary(type, period, refDate) {
+            const monthPrefix = refDate.slice(0, 7);
+            const items = state.transactions
+                .filter(tx => tx.type === type && (period === 'month' ? tx.date.startsWith(monthPrefix) : tx.date === refDate))
+                .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.createdAt - a.createdAt);
+
+            const total = items.reduce((sum, x) => sum + x.amount, 0);
+            const byCategory = {};
+            items.forEach(x => {
+                byCategory[x.categoryId] = (byCategory[x.categoryId] || 0) + x.amount;
+            });
+            const breakdown = Object.entries(byCategory)
+                .map(([catId, sum]) => ({ cat: getCategoryById(type, catId), sum }))
+                .sort((a, b) => b.sum - a.sum);
+
+            return { items, total, breakdown };
+        }
+
+        /* =====================================================================
+           6. SMART INPUT PARSER (INCOME / EXPENSE / TASK)
+        ===================================================================== */
+        function detectCategoryIdByKeywords(type, text) {
+            const lower = text.toLowerCase();
+            const list = state.categories[type];
+
+            // Сначала проверяем точное вхождение названия любой (в т.ч. пользовательской) категории
+            const directMatch = list.find(c => lower.includes(c.name.toLowerCase()));
+            if (directMatch) return directMatch.id;
+
+            if (type === 'income') {
+                if (/стип|стипух/.test(lower)) return 'inc_stipend';
+                if (/перевод|мам|пап|родит|кинул/.test(lower)) return 'inc_transfer';
+                if (/работ|подработ|зарплат|аванс|фриланс|заказ/.test(lower)) return 'inc_job';
+                if (/подар|др|днюх/.test(lower)) return 'inc_gift';
+                return 'inc_other';
+            } else {
+                if (/кофе|шавух|шаурм|еда|обед|ужин|завтрак|сок|бургер|пицц|продукт|суши|чай|кафе|сэндвич|столов/.test(lower)) return 'exp_food';
+                if (/такси|метро|автобус|проезд|бензин|трамвай|поезд|электричк/.test(lower)) return 'exp_transport';
+                if (/учёб|учеб|книг|тетрад|курс|лаб|распечатк|ручк/.test(lower)) return 'exp_study';
+                if (/кино|игр|бар|клуб|подписк|концерт|музык/.test(lower)) return 'exp_fun';
+                return 'exp_other';
+            }
+        }
+
+        function parseSmartInput(raw) {
+            const text = raw.trim();
+            if (!text) return null;
+
+            // Извлекаем опциональное время ЧЧ:ММ
+            const timeMatch = text.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+            const time = timeMatch ? `${timeMatch[1].padStart(2, '0')}:${timeMatch[2]}` : '';
+            const withoutTime = timeMatch ? text.replace(timeMatch[0], '').trim() : text;
+
+            // 1. Доход: начинается с "+" и содержит число
+            if (/^\+/.test(withoutTime)) {
+                const rest = withoutTime.slice(1).trim();
+                const numMatch = rest.match(/\b(\d+(?:[.,]\d+)?)\b/);
+                if (numMatch) {
+                    const amount = Math.round(parseFloat(numMatch[1].replace(',', '.')));
+                    const cleanTitle = rest.replace(numMatch[0], '').replace(/₽|руб\.?|р\./gi, '').trim();
+                    const title = cleanTitle ? cleanTitle.charAt(0).toUpperCase() + cleanTitle.slice(1) : 'Доход';
+                    const categoryId = detectCategoryIdByKeywords('income', cleanTitle || title);
+                    return { kind: 'income', amount, title, categoryId, time: time || getNowTime() };
+                }
+            }
+
+            // 2. Трата: содержит отдельное число без ведущего "+"
+            const numMatch = withoutTime.match(/\b(\d+(?:[.,]\d+)?)\b/);
+            if (numMatch) {
+                const amount = Math.round(parseFloat(numMatch[1].replace(',', '.')));
+                const cleanTitle = withoutTime.replace(numMatch[0], '').replace(/₽|руб\.?|р\./gi, '').trim();
+                const title = cleanTitle ? cleanTitle.charAt(0).toUpperCase() + cleanTitle.slice(1) : 'Трата';
+                const categoryId = detectCategoryIdByKeywords('expense', cleanTitle || title);
+                return { kind: 'expense', amount, title, categoryId, time: time || getNowTime() };
+            }
+
+            // 3. Задача на выбранный день
+            const title = withoutTime ? withoutTime.charAt(0).toUpperCase() + withoutTime.slice(1) : text;
+            return { kind: 'task', title, time };
+        }
+
+        function updateSmartPreview() {
+            const input = document.getElementById('smart-input');
+            const preview = document.getElementById('smart-preview');
+            if (!input || !preview) return;
+            const parsed = parseSmartInput(input.value);
+            if (!parsed) {
+                preview.classList.add('hidden');
+                preview.innerHTML = '';
+                return;
+            }
+            preview.classList.remove('hidden');
+            if (parsed.kind === 'income') {
+                const cat = getCategoryById('income', parsed.categoryId);
+                preview.innerHTML = `
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-uf-emeraldDim border border-uf-emerald/30 text-uf-emerald text-[12px] font-semibold">
+                        <span>↗ Доход</span>
+                        <span>+${formatRub(parsed.amount)}</span>
+                        <span class="opacity-75">· ${esc(cat.name)} · ${parsed.time}</span>
+                    </span>
+                `;
+            } else if (parsed.kind === 'expense') {
+                const cat = getCategoryById('expense', parsed.categoryId);
+                preview.innerHTML = `
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-uf-coralDim border border-uf-coral/30 text-uf-coral text-[12px] font-semibold">
+                        <span>↙ Трата</span>
+                        <span>−${formatRub(parsed.amount)}</span>
+                        <span class="opacity-75">· ${esc(cat.name)} · ${parsed.time}</span>
+                    </span>
+                `;
+            } else {
+                preview.innerHTML = `
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-uf-limeDim border border-uf-lime/30 text-uf-lime text-[12px] font-semibold">
+                        <span>✓ Задача</span>
+                        <span class="truncate max-w-[220px]">${esc(parsed.title)}</span>
+                        ${parsed.time ? `<span class="opacity-75">· ${parsed.time}</span>` : ''}
+                    </span>
+                `;
+            }
+        }
+
+        function handleSmartSubmit(e) {
+            e.preventDefault();
+            const input = document.getElementById('smart-input');
+            const parsed = parseSmartInput(input.value);
+            if (!parsed) return;
+
+            if (parsed.kind === 'income') {
+                addTransaction({
+                    type: 'income',
+                    title: parsed.title,
+                    amount: parsed.amount,
+                    categoryId: parsed.categoryId,
+                    date: ui.selectedDate,
+                    time: parsed.time
+                });
+                const cat = getCategoryById('income', parsed.categoryId);
+                showToast(`Доход: +${formatRub(parsed.amount)} (${cat.name})`);
+                if (ui.activeTab === 'money') ui.moneySheet = 'income';
+            } else if (parsed.kind === 'expense') {
+                addTransaction({
+                    type: 'expense',
+                    title: parsed.title,
+                    amount: parsed.amount,
+                    categoryId: parsed.categoryId,
+                    date: ui.selectedDate,
+                    time: parsed.time
+                });
+                const cat = getCategoryById('expense', parsed.categoryId);
+                showToast(`Трата: ${parsed.title} · ${formatRub(parsed.amount)} (${cat.name})`);
+                if (ui.activeTab === 'money') ui.moneySheet = 'expense';
+            } else {
+                state.tasks.push({
+                    id: Date.now(),
+                    date: ui.selectedDate,
+                    title: parsed.title,
+                    time: parsed.time,
+                    duration: '',
+                    note: '',
+                    done: false
+                });
+                saveState();
+                showToast(`Задача добавлена: ${parsed.title}`);
+                if (ui.activeTab !== 'today') ui.activeTab = 'today';
+            }
+
+            input.value = '';
+            updateSmartPreview();
+            hapticNotify('success');
+            render();
+        }
+
+        /* =====================================================================
+           7. NAVIGATION & PROFILE AUTO-SAVE
+        ===================================================================== */
+        function switchTab(tab) {
+            hapticImpact('light');
+            ui.activeTab = tab;
+            render();
+            document.getElementById('content').scrollTop = 0;
+        }
+
+        function updateNav() {
+            ['today', 'study', 'money', 'profile'].forEach(key => {
+                const btn = document.getElementById('nav-' + key);
+                if (ui.activeTab === key) {
+                    btn.classList.add('text-uf-lime');
+                    btn.classList.remove('text-uf-muted');
+                } else {
+                    btn.classList.remove('text-uf-lime');
+                    btn.classList.add('text-uf-muted');
+                }
+            });
+            const smartWrap = document.getElementById('smart-bar-wrap');
+            if (ui.activeTab === 'today' || ui.activeTab === 'money') {
+                smartWrap.classList.remove('hidden');
+            } else {
+                smartWrap.classList.add('hidden');
+            }
+        }
+
+        function changeDate(delta) {
+            hapticImpact('light');
+            const d = parseISODate(ui.selectedDate);
+            d.setDate(d.getDate() + delta);
+            ui.selectedDate = toISODate(d);
+            render();
+        }
+
+        function updateProfileField(field, value) {
+            state.profile[field] = value;
+            saveState();
+            // Обновляем динамическую подпись в шапке профиля без перерисовки инпутов
+            const subEl = document.getElementById('profile-academic-sub');
+            if (subEl) subEl.textContent = buildAcademicSubtitle();
+        }
+
+        function selectCourse(courseVal) {
+            hapticImpact('light');
+            state.profile.course = state.profile.course === courseVal ? '' : courseVal;
+            saveState();
+            render();
+        }
+
+        function buildAcademicSubtitle() {
+            const parts = [];
+            if (state.profile.university.trim()) parts.push(state.profile.university.trim());
+            if (state.profile.course) {
+                parts.push(state.profile.course === 'Маг' ? 'Магистратура' : `${state.profile.course} курс`);
+            }
+            if (state.profile.group.trim()) parts.push(state.profile.group.trim());
+            if (parts.length === 0 && state.profile.specialty.trim()) parts.push(state.profile.specialty.trim());
+            return parts.join(' · ') || 'Учебный профиль не заполнен';
+        }
+
+        function saveBudgetSettings(e) {
+            e.preventDefault();
+            state.budget.dailyLimit = Math.max(0, Math.round(Number(document.getElementById('set-limit').value) || 0));
+            state.budget.cashOnHand = Math.round(Number(document.getElementById('set-cash').value) || 0);
+            saveState();
+            hapticNotify('success');
+            showToast('Бюджет обновлён');
+            render();
+        }
+
+        /* =====================================================================
+           8. RENDERERS: TODAY, STUDY, MONEY, PROFILE
+        ===================================================================== */
+        function renderToday() {
+            const { fullDate, title, weekday } = formatDayHeader(ui.selectedDate);
+            const dayTasks = state.tasks.filter(t => t.date === ui.selectedDate);
+            const doneCount = dayTasks.filter(t => t.done).length;
+            const summaryText = state.summaries[ui.selectedDate] || '';
+
+            const skippedIds = state.skippedClasses[ui.selectedDate] || [];
+            const allDayClasses = (weekday >= 1 && weekday <= 6)
+                ? [...(state.schedule[weekday] || [])].sort((a, b) => timeToMin(a.start) - timeToMin(b.start))
+                : [];
+            const activeClasses = allDayClasses.filter(c => !skippedIds.includes(c.id));
+            const skippedClasses = allDayClasses.filter(c => skippedIds.includes(c.id));
+
+            // Подзаголовок дня
+            let daySubtitle = 'Пар нет · свободный день';
+            if (activeClasses.length > 0) {
+                const lastEnd = activeClasses[activeClasses.length - 1].end;
+                const n = activeClasses.length;
+                const word = n === 1 ? 'пара' : (n >= 2 && n <= 4 ? 'пары' : 'пар');
+                daySubtitle = `${n} ${word} · свободно с ${lastEnd}`;
+            }
+
+            // Динамическая лаймовая карточка статуса
+            const now = new Date();
+            const isToday = ui.selectedDate === toISODate(now);
+            const nowMin = now.getHours() * 60 + now.getMinutes();
+            let statusLabel = 'ВЫХОДНОЙ';
+            let statusMain = 'Свободный день';
+            let statusSub = 'Время для своих дел и отдыха';
+
+            if (activeClasses.length > 0) {
+                const first = activeClasses[0];
+                const last = activeClasses[activeClasses.length - 1];
+                const firstStart = timeToMin(first.start);
+                const lastEnd = timeToMin(last.end);
+
+                if (!isToday || nowMin >= lastEnd) {
+                    statusLabel = 'ПАРЫ ЗАКОНЧИЛИСЬ';
+                    statusMain = `Свободно с ${last.end}`;
+                    statusSub = 'Время для своих дел';
+                } else if (nowMin < firstStart) {
+                    statusLabel = 'ДО ПАР';
+                    statusMain = `Свободно до ${first.start}`;
+                    statusSub = `Первая пара: ${first.subject}`;
+                } else {
+                    const currentClass = activeClasses.find(c => nowMin >= timeToMin(c.start) && nowMin < timeToMin(c.end));
+                    if (currentClass) {
+                        statusLabel = 'ИДЁТ ПАРА';
+                        statusMain = `${currentClass.subject}`;
+                        statusSub = `До ${currentClass.end} (осталось ${formatDuration(timeToMin(currentClass.end) - nowMin)})`;
+                    } else {
+                        const nextClass = activeClasses.find(c => timeToMin(c.start) > nowMin);
+                        const gapMins = nextClass ? timeToMin(nextClass.start) - nowMin : 0;
+                        statusLabel = 'ОКНО МЕЖДУ ПАРАМИ';
+                        statusMain = `Свободно ${formatDuration(gapMins)}`;
+                        statusSub = nextClass ? `Далее: ${nextClass.subject} в ${nextClass.start}` : '';
+                    }
+                }
+            }
+
+            // Умная подсказка по ближайшему экзамену (до 14 дней)
+            const upcomingExam = state.exams
+                .filter(ex => !ex.done)
+                .map(ex => ({ ...ex, diff: getDaysDiff(ex.date) }))
+                .filter(ex => ex.diff !== null && ex.diff >= 0 && ex.diff <= 14)
+                .sort((a, b) => a.diff - b.diff)[0];
+
+            const tipCard = upcomingExam ? `
+                <div class="bg-uf-card uf-border rounded-2xl p-4 flex items-start gap-3">
+                    <span class="text-uf-lime text-[16px] leading-none mt-0.5">✦</span>
+                    <div class="text-[13px] text-white/90 leading-relaxed">
+                        Скоро <b>${esc(upcomingExam.subject)}</b> (${upcomingExam.diff === 0 ? 'сегодня' : `через ${upcomingExam.diff} дн.`}). Попробуй выделить 30–40 минут сегодня, чтобы подготовиться без спешки.
+                    </div>
+                </div>
+            ` : '';
+
+            // Расписание со свободными окнами (08:00 -> первая пара, окна >= 15 мин, последняя -> 21:00)
+            let scheduleHTML = '';
+            if (activeClasses.length > 0) {
+                const dayStartMin = 8 * 60;
+                const dayEndMin = 21 * 60;
+                const firstStartMin = timeToMin(activeClasses[0].start);
+                if (firstStartMin - dayStartMin >= 15) {
+                    scheduleHTML += `
+                        <div class="flex items-center gap-3.5 py-2">
+                            <span class="text-[13px] text-uf-muted w-11 shrink-0 font-medium">08:00</span>
+                            <span class="inline-flex items-center px-3 py-1 rounded-xl bg-uf-limeDim text-uf-lime text-[13px] font-semibold">
+                                Свободно ${formatDuration(firstStartMin - dayStartMin)}
+                            </span>
+                        </div>
+                    `;
+                }
+
+                activeClasses.forEach((cls, idx) => {
+                    if (idx > 0) {
+                        const gap = timeToMin(cls.start) - timeToMin(activeClasses[idx - 1].end);
+                        if (gap >= 15) {
+                            scheduleHTML += `
+                                <div class="flex items-center gap-3.5 py-2">
+                                    <span class="text-[13px] text-uf-muted w-11 shrink-0 font-medium">${activeClasses[idx - 1].end}</span>
+                                    <span class="inline-flex items-center px-3 py-1 rounded-xl bg-uf-limeDim text-uf-lime text-[13px] font-semibold">
+                                        Свободно ${formatDuration(gap)}
+                                    </span>
+                                </div>
+                            `;
+                        }
+                    }
+                    const meta = [cls.type, `${cls.start}–${cls.end}`, cls.room, cls.teacher].filter(Boolean).join(' · ');
+                    scheduleHTML += `
+                        <div class="flex items-start gap-3.5 py-2.5 border-t border-white/[0.06] first:border-t-0">
+                            <span class="text-[13px] text-uf-muted w-11 shrink-0 font-medium pt-0.5">${cls.start}</span>
+                            <div class="flex-1 min-w-0">
+                                <div class="text-[15px] font-bold text-white leading-snug">${esc(cls.subject)}</div>
+                                <div class="text-[12px] text-uf-muted mt-0.5">${esc(meta)}</div>
+                            </div>
+                            <button onclick="toggleSkipClass(${cls.id})" class="shrink-0 px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-uf-coralDim hover:text-uf-coral text-[11px] text-uf-muted font-medium transition">
+                                Пропустить
+                            </button>
+                        </div>
+                    `;
+                });
+
+                const lastEndMin = timeToMin(activeClasses[activeClasses.length - 1].end);
+                if (dayEndMin - lastEndMin >= 15) {
+                    scheduleHTML += `
+                        <div class="flex items-center gap-3.5 py-2 border-t border-white/[0.06]">
+                            <span class="text-[13px] text-uf-muted w-11 shrink-0 font-medium">${activeClasses[activeClasses.length - 1].end}</span>
+                            <span class="inline-flex items-center px-3 py-1 rounded-xl bg-uf-limeDim text-uf-lime text-[13px] font-semibold">
+                                Свободно ${formatDuration(dayEndMin - lastEndMin)}
+                            </span>
+                        </div>
+                    `;
+                }
+            }
+
+            // Мини-виджет «Деньги сегодня» (БЕЗ «до перевода»)
+            const expToday = getFinanceSummary('expense', 'day', ui.selectedDate);
+            const incToday = getFinanceSummary('income', 'day', ui.selectedDate);
+            const limit = state.budget.dailyLimit;
+            const isOver = limit > 0 && expToday.total > limit;
+            const overDiff = expToday.total - limit;
+
+            return `
+                <div class="fade-in space-y-3.5">
+                    <!-- Заголовок дня -->
+                    <div class="flex items-start justify-between pt-1">
+                        <div>
+                            <div class="text-[13px] text-uf-muted font-medium">${fullDate}</div>
+                            <h1 class="text-[30px] font-extrabold tracking-tight leading-tight mt-0.5">${title}</h1>
+                            <div class="text-[13px] text-uf-muted mt-0.5">${daySubtitle}</div>
+                        </div>
+                        <div class="flex items-center gap-2 pt-3">
+                            <button onclick="changeDate(-1)" class="w-10 h-10 rounded-xl bg-uf-card hover:bg-uf-elevated uf-border flex items-center justify-center active:scale-95 transition" aria-label="Предыдущий день">
+                                <svg class="w-4 h-4 text-white/80" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                            </button>
+                            <button onclick="changeDate(1)" class="w-10 h-10 rounded-xl bg-uf-card hover:bg-uf-elevated uf-border flex items-center justify-center active:scale-95 transition" aria-label="Следующий день">
+                                <svg class="w-4 h-4 text-white/80" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Лаймовая статусная карточка -->
+                    <div class="bg-uf-lime text-uf-bg rounded-3xl p-5 shadow-lg">
+                        <div class="text-[11px] font-extrabold uppercase tracking-wider opacity-75">${statusLabel}</div>
+                        <div class="text-[26px] font-extrabold tracking-tight leading-tight mt-1">${esc(statusMain)}</div>
+                        <div class="text-[14px] font-medium opacity-80 mt-0.5">${esc(statusSub)}</div>
+                    </div>
+
+                    <!-- Итог дня -->
+                    <div class="bg-uf-card uf-border rounded-2xl px-4 py-3.5 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="text-[15px] font-semibold flex items-center gap-1.5">
+                                <span>Итог дня</span>
+                                ${summaryText ? `<span class="text-uf-lime text-[13px] font-medium">записан ✓</span>` : `<span class="text-uf-muted text-[13px] font-normal">не записан</span>`}
+                            </div>
+                            ${summaryText ? `<div class="text-[13px] text-uf-muted truncate mt-0.5">${esc(summaryText)}</div>` : ''}
+                        </div>
+                        <button onclick="openSummaryModal()" class="shrink-0 px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[13px] font-medium transition">
+                            ${summaryText ? 'Изменить' : 'Записать'}
+                        </button>
+                    </div>
+
+                    <!-- План на день -->
+                    <div class="bg-uf-card uf-border rounded-3xl p-4">
+                        <div class="flex items-center justify-between mb-3">
+                            <div class="flex items-center gap-2">
+                                <h2 class="text-[17px] font-bold">План на день</h2>
+                                <span class="text-[12px] text-uf-muted font-medium">${doneCount} из ${dayTasks.length}</span>
+                            </div>
+                            <button onclick="openAddTaskModal()" class="w-8 h-8 rounded-xl bg-white/[0.06] hover:bg-uf-lime hover:text-uf-bg flex items-center justify-center text-[18px] font-bold transition">+</button>
+                        </div>
+                        ${dayTasks.length === 0 ? `
+                            <div class="py-5 text-center border border-dashed border-white/10 rounded-2xl">
+                                <div class="text-[13px] text-uf-muted">На этот день задач пока нет</div>
+                                <div class="text-[12px] text-[#6d717c] mt-1">Добавь через «+» или умную строку снизу</div>
+                            </div>
+                        ` : `
+                            <div class="divide-y divide-white/[0.06]">
+                                ${dayTasks.map(t => {
+                                    const sub = [t.duration ? `${t.duration} мин` : '', t.note].filter(Boolean).join(' · ');
+                                    return `
+                                        <div class="py-2.5 flex items-center gap-3">
+                                            <button onclick="toggleTask(${t.id})" class="w-6 h-6 shrink-0 rounded-full border-2 flex items-center justify-center transition ${t.done ? 'bg-uf-lime border-uf-lime' : 'border-[#52525b] hover:border-uf-lime'}">
+                                                ${t.done ? `<svg class="w-3.5 h-3.5 text-uf-bg" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>` : ''}
+                                            </button>
+                                            <div class="flex-1 min-w-0">
+                                                <div class="text-[15px] font-semibold leading-snug ${t.done ? 'line-through text-uf-muted' : 'text-white'}">${esc(t.title)}</div>
+                                                ${sub ? `<div class="text-[12px] text-uf-muted truncate mt-0.5">${esc(sub)}</div>` : ''}
+                                            </div>
+                                            ${t.time ? `<span class="text-[13px] text-uf-muted shrink-0">${esc(t.time)}</span>` : ''}
+                                            <button onclick="deleteTask(${t.id})" class="text-uf-muted hover:text-uf-coral p-1 transition">✕</button>
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                        `}
+                    </div>
+
+                    ${tipCard}
+
+                    <!-- Расписание -->
+                    <div class="bg-uf-card uf-border rounded-3xl p-4">
+                        <div class="flex items-center justify-between mb-2.5">
+                            <h2 class="text-[17px] font-bold">Расписание</h2>
+                            <button onclick="switchTab('study')" class="text-[12px] text-uf-lime font-semibold">Учёба →</button>
+                        </div>
+                        ${activeClasses.length === 0 && skippedClasses.length === 0 ? `
+                            <div class="py-4 text-center">
+                                <div class="text-[13px] text-uf-muted">Расписание на этот день не заполнено</div>
+                                <button onclick="switchTab('study')" class="mt-2 text-[12px] text-uf-lime font-semibold">Добавить пары →</button>
+                            </div>
+                        ` : scheduleHTML}
+                        ${skippedClasses.map(cls => `
+                            <div class="mt-2.5 bg-uf-elevated rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
+                                <span class="text-[12px] text-uf-muted truncate">Не идёшь: ${esc(cls.subject)} · ${cls.start}</span>
+                                <button onclick="toggleSkipClass(${cls.id})" class="shrink-0 px-3 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[12px] font-medium transition">Вернуть</button>
+                            </div>
+                        `).join('')}
+                    </div>
+
+                    <!-- Мини-виджет «Деньги сегодня» -->
+                    <div onclick="switchTab('money')" class="bg-uf-card hover:bg-uf-elevated uf-border rounded-3xl p-4 cursor-pointer active:scale-[0.99] transition">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[13px] text-uf-muted font-medium">Деньги сегодня</span>
+                            <span class="text-[12px] text-uf-muted">→</span>
+                        </div>
+                        <div class="text-[22px] font-extrabold mt-1 ${isOver ? 'text-uf-coral' : 'text-white'}">
+                            ${isOver ? `перерасход ${formatRub(overDiff)}` : `потрачено ${formatRub(expToday.total)}`}
+                        </div>
+                        <div class="text-[12.5px] text-uf-muted mt-1">
+                            на руках ${formatRub(state.budget.cashOnHand)}${incToday.total > 0 ? ` · <span class="text-uf-emerald font-medium">доходы +${formatRub(incToday.total)}</span>` : ''}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderStudy() {
+            const isSchedule = ui.studySubTab === 'schedule';
+            const dayClasses = [...(state.schedule[ui.selectedWeekday] || [])].sort((a, b) => timeToMin(a.start) - timeToMin(b.start));
+            const sortedExams = [...state.exams].sort((a, b) => Number(a.done) - Number(b.done) || a.date.localeCompare(b.date));
+
+            return `
+                <div class="fade-in space-y-4">
+                    <div class="pt-1">
+                        <h1 class="text-[28px] font-extrabold tracking-tight">Учёба</h1>
+                        <div class="text-[13px] text-uf-muted mt-0.5">Расписание пар и дедлайны</div>
+                    </div>
+
+                    <!-- Подвкладки -->
+                    <div class="grid grid-cols-2 gap-1.5 bg-uf-card uf-border rounded-2xl p-1">
+                        <button onclick="ui.studySubTab='schedule';hapticImpact('light');render()" class="py-2 rounded-xl text-[13px] font-bold transition ${isSchedule ? 'bg-uf-lime text-uf-bg' : 'text-uf-muted hover:text-white'}">
+                            Расписание
+                        </button>
+                        <button onclick="ui.studySubTab='exams';hapticImpact('light');render()" class="py-2 rounded-xl text-[13px] font-bold transition ${!isSchedule ? 'bg-uf-lime text-uf-bg' : 'text-uf-muted hover:text-white'}">
+                            Экзамены и дедлайны
+                        </button>
+                    </div>
+
+                    ${isSchedule ? `
+                        <!-- Выбор дня недели -->
+                        <div class="grid grid-cols-6 gap-1.5">
+                            ${WEEK_DAYS.map(d => `
+                                <button onclick="ui.selectedWeekday=${d.idx};hapticImpact('light');render()" class="py-2.5 rounded-xl text-[13px] font-bold uf-border transition ${ui.selectedWeekday === d.idx ? 'bg-uf-lime text-uf-bg border-uf-lime' : 'bg-uf-card text-uf-muted hover:text-white'}">
+                                    ${d.short}
+                                </button>
+                            `).join('')}
+                        </div>
+
+                        <!-- Пары -->
+                        <div class="bg-uf-card uf-border rounded-3xl p-4">
+                            <div class="flex items-center justify-between mb-3">
+                                <h2 class="text-[17px] font-bold">${WEEK_DAYS.find(d => d.idx === ui.selectedWeekday).full}</h2>
+                                <button onclick="openClassModal()" class="px-3 py-1.5 rounded-xl bg-uf-lime text-uf-bg text-[12px] font-bold">+ Добавить пару</button>
+                            </div>
+                            ${dayClasses.length === 0 ? `
+                                <div class="py-6 text-center border border-dashed border-white/10 rounded-2xl">
+                                    <div class="text-[14px] text-uf-muted">Пар на этот день нет</div>
+                                    <div class="text-[12px] text-[#6d717c] mt-1">Добавленные пары автоматически появятся в «Сегодня»</div>
+                                </div>
+                            ` : `
+                                <div class="divide-y divide-white/[0.06]">
+                                    ${dayClasses.map(c => {
+                                        const meta = [c.type, c.room, c.teacher].filter(Boolean).join(' · ');
+                                        return `
+                                            <div class="py-3 flex items-start gap-3">
+                                                <div class="w-12 shrink-0 text-[13px] font-bold text-uf-lime leading-tight pt-0.5">
+                                                    <div>${c.start}</div>
+                                                    <div class="text-uf-muted font-normal">${c.end}</div>
+                                                </div>
+                                                <div class="flex-1 min-w-0">
+                                                    <div class="text-[15px] font-bold text-white">${esc(c.subject)}</div>
+                                                    <div class="text-[12px] text-uf-muted mt-0.5">${esc(meta)}</div>
+                                                </div>
+                                                <div class="flex items-center gap-1 shrink-0">
+                                                    <button onclick="openClassModal(${c.id})" class="p-1.5 rounded-lg text-uf-muted hover:text-white hover:bg-white/5 transition" aria-label="Редактировать">✎</button>
+                                                    <button onclick="deleteClass(${ui.selectedWeekday}, ${c.id})" class="p-1.5 rounded-lg text-uf-muted hover:text-uf-coral hover:bg-white/5 transition" aria-label="Удалить">✕</button>
+                                                </div>
+                                            </div>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            `}
+                        </div>
+                    ` : `
+                        <!-- Экзамены и дедлайны -->
+                        <div class="bg-uf-card uf-border rounded-3xl p-4">
+                            <div class="flex items-center justify-between mb-3">
+                                <h2 class="text-[17px] font-bold">Экзамены и дедлайны</h2>
+                                <button onclick="openAddExamModal()" class="px-3 py-1.5 rounded-xl bg-uf-lime text-uf-bg text-[12px] font-bold">+ Добавить</button>
+                            </div>
+                            ${sortedExams.length === 0 ? `
+                                <div class="py-6 text-center border border-dashed border-white/10 rounded-2xl">
+                                    <div class="text-[14px] text-uf-muted">Экзаменов и дедлайнов пока нет</div>
+                                    <div class="text-[12px] text-[#6d717c] mt-1">Ближайшие даты появятся в умной подсказке на главном экране</div>
+                                </div>
+                            ` : `
+                                <div class="divide-y divide-white/[0.06]">
+                                    ${sortedExams.map(ex => {
+                                        const diff = getDaysDiff(ex.date);
+                                        let badge = `через ${diff} дн.`;
+                                        let badgeCls = 'bg-uf-limeDim text-uf-lime';
+                                        if (ex.done) { badge = 'Сдано'; badgeCls = 'bg-white/[0.06] text-uf-muted'; }
+                                        else if (diff < 0) { badge = 'Просрочено'; badgeCls = 'bg-uf-coralDim text-uf-coral'; }
+                                        else if (diff === 0) { badge = 'Сегодня'; badgeCls = 'bg-uf-coralDim text-uf-coral'; }
+                                        else if (diff <= 3) { badgeCls = 'bg-uf-coralDim text-uf-coral'; }
+
+                                        return `
+                                            <div class="py-3 flex items-center gap-3">
+                                                <button onclick="toggleExam(${ex.id})" class="w-6 h-6 shrink-0 rounded-full border-2 flex items-center justify-center transition ${ex.done ? 'bg-uf-lime border-uf-lime' : 'border-[#52525b] hover:border-uf-lime'}">
+                                                    ${ex.done ? `<svg class="w-3.5 h-3.5 text-uf-bg" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>` : ''}
+                                                </button>
+                                                <div class="flex-1 min-w-0">
+                                                    <div class="text-[15px] font-bold truncate ${ex.done ? 'line-through text-uf-muted' : 'text-white'}">${esc(ex.subject)}</div>
+                                                    <div class="text-[12px] text-uf-muted mt-0.5">${ex.date}${ex.note ? ' · ' + esc(ex.note) : ''}</div>
+                                                </div>
+                                                <span class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold ${badgeCls}">${badge}</span>
+                                                <button onclick="deleteExam(${ex.id})" class="text-uf-muted hover:text-uf-coral p-1 transition">✕</button>
+                                            </div>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            `}
+                        </div>
+                    `}
+                </div>
+            `;
+        }
+
+        function renderMoney() {
+            const isIncome = ui.moneySheet === 'income';
+            const isMonth = ui.moneyPeriod === 'month';
+            const summary = getFinanceSummary(ui.moneySheet, ui.moneyPeriod, ui.selectedDate);
+            const limit = state.budget.dailyLimit;
+
+            let heroCard = '';
+            if (isIncome) {
+                heroCard = `
+                    <div class="bg-uf-card uf-border rounded-3xl p-5 relative overflow-hidden">
+                        <div class="absolute -right-8 -top-8 w-28 h-28 rounded-full bg-uf-emerald/15 blur-2xl pointer-events-none"></div>
+                        <div class="flex items-center justify-between text-[12px] font-bold uppercase tracking-wider text-uf-emerald">
+                            <span>${isMonth ? 'ДОХОДЫ ЗА МЕСЯЦ' : 'ДОХОДЫ СЕГОДНЯ'}</span>
+                            <span class="text-uf-muted normal-case font-medium">${summary.items.length} опер.</span>
+                        </div>
+                        <div class="text-[32px] font-extrabold tracking-tight text-uf-emerald mt-1.5">+${formatRub(summary.total)}</div>
+                        <button onclick="openTransactionModal('income')" class="mt-4 w-full py-2.5 rounded-2xl bg-uf-emerald text-uf-bg text-[14px] font-bold active:scale-[0.99] transition">
+                            + Добавить доход
+                        </button>
+                    </div>
+                `;
+            } else {
+                if (isMonth) {
+                    const dayOfMonth = Math.max(1, parseISODate(ui.selectedDate).getDate());
+                    const avgPerDay = Math.round(summary.total / dayOfMonth);
+                    heroCard = `
+                        <div class="bg-uf-card uf-border rounded-3xl p-5">
+                            <div class="flex items-center justify-between text-[12px] font-bold uppercase tracking-wider text-uf-muted">
+                                <span>ТРАТЫ ЗА МЕСЯЦ</span>
+                                <span class="normal-case font-medium">${summary.items.length} опер.</span>
+                            </div>
+                            <div class="text-[32px] font-extrabold tracking-tight text-white mt-1.5">${formatRub(summary.total)}</div>
+                            <div class="text-[13px] text-uf-muted mt-1">В среднем ${formatRub(avgPerDay)} / день</div>
+                            <button onclick="openTransactionModal('expense')" class="mt-4 w-full py-2.5 rounded-2xl bg-uf-lime text-uf-bg text-[14px] font-bold active:scale-[0.99] transition">
+                                + Добавить трату
+                            </button>
+                        </div>
+                    `;
+                } else {
+                    const isOver = limit > 0 && summary.total > limit;
+                    const diff = Math.abs(summary.total - limit);
+                    const pct = limit > 0 ? Math.min(100, Math.round((summary.total / limit) * 100)) : 0;
+
+                    if (isOver) {
+                        heroCard = `
+                            <div class="bg-uf-coral text-uf-bg rounded-3xl p-5 shadow-lg">
+                                <div class="flex items-center justify-between text-[12px] font-bold">
+                                    <span class="uppercase tracking-wider opacity-80">СЕГОДНЯ</span>
+                                    <span class="opacity-85">лимит на день ${formatRub(limit)}</span>
+                                </div>
+                                <div class="text-[28px] font-extrabold tracking-tight leading-tight mt-1.5">Перерасход ${formatRub(diff)}</div>
+                                <div class="w-full h-1.5 bg-black/15 rounded-full overflow-hidden mt-3">
+                                    <div class="h-full bg-uf-bg rounded-full" style="width: 100%"></div>
+                                </div>
+                                <div class="flex items-center justify-between mt-2.5">
+                                    <span class="text-[13px] font-semibold opacity-85">Потрачено ${formatRub(summary.total)}</span>
+                                    <button onclick="openTransactionModal('expense')" class="px-3.5 py-1.5 rounded-xl bg-uf-bg text-white text-[12px] font-bold active:scale-95 transition">+ Трата</button>
+                                </div>
+                            </div>
+                        `;
+                    } else {
+                        heroCard = `
+                            <div class="bg-uf-card uf-border rounded-3xl p-5">
+                                <div class="flex items-center justify-between text-[12px] font-bold">
+                                    <span class="uppercase tracking-wider text-uf-muted">СЕГОДНЯ</span>
+                                    ${limit > 0 ? `<span class="text-uf-muted font-medium">лимит ${formatRub(limit)}</span>` : `<button onclick="switchTab('profile')" class="text-uf-lime font-semibold">Задать лимит</button>`}
+                                </div>
+                                <div class="text-[28px] font-extrabold tracking-tight leading-tight mt-1.5 text-white">
+                                    ${limit > 0 ? `Осталось ${formatRub(diff)}` : `Потрачено ${formatRub(summary.total)}`}
+                                </div>
+                                ${limit > 0 ? `
+                                    <div class="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mt-3">
+                                        <div class="h-full bg-uf-lime rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+                                    </div>
+                                ` : ''}
+                                <div class="flex items-center justify-between mt-3">
+                                    <span class="text-[13px] text-uf-muted">${limit > 0 ? `Потрачено ${formatRub(summary.total)}` : `Операций: ${summary.items.length}`}</span>
+                                    <button onclick="openTransactionModal('expense')" class="px-3.5 py-1.5 rounded-xl bg-uf-lime text-uf-bg text-[12px] font-bold active:scale-95 transition">+ Добавить трату</button>
+                                </div>
+                            </div>
+                        `;
+                    }
+                }
+            }
+
+            return `
+                <div class="fade-in space-y-3.5">
+                    <!-- Верхняя панель баланса и периода -->
+                    <div class="flex items-center justify-between pt-1 gap-2">
+                        <div>
+                            <div class="text-[11px] font-semibold uppercase tracking-wider text-uf-muted">На руках</div>
+                            <div class="text-[22px] font-extrabold tracking-tight ${state.budget.cashOnHand < 0 ? 'text-uf-coral' : 'text-white'}">${formatRub(state.budget.cashOnHand)}</div>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <div class="flex bg-uf-card uf-border rounded-xl p-1">
+                                <button onclick="ui.moneyPeriod='day';hapticImpact('light');render()" class="px-2.5 py-1 rounded-lg text-[12px] font-semibold transition ${!isMonth ? 'bg-uf-lime text-uf-bg' : 'text-uf-muted'}">Сегодня</button>
+                                <button onclick="ui.moneyPeriod='month';hapticImpact('light');render()" class="px-2.5 py-1 rounded-lg text-[12px] font-semibold transition ${isMonth ? 'bg-uf-lime text-uf-bg' : 'text-uf-muted'}">Месяц</button>
+                            </div>
+                            <button onclick="exportCSV()" class="h-9 px-2.5 rounded-xl bg-uf-card hover:bg-uf-elevated uf-border text-[12px] font-semibold text-uf-muted hover:text-white transition">CSV</button>
+                        </div>
+                    </div>
+
+                    <!-- Переключатель 2 листов: Доходы | Траты -->
+                    <div class="grid grid-cols-2 gap-1.5 bg-uf-card uf-border rounded-2xl p-1">
+                        <button onclick="ui.moneySheet='income';hapticImpact('light');render()" class="py-2.5 rounded-xl text-[14px] font-bold transition ${isIncome ? 'bg-uf-emerald text-uf-bg shadow' : 'text-uf-muted hover:text-white'}">
+                            Доходы
+                        </button>
+                        <button onclick="ui.moneySheet='expense';hapticImpact('light');render()" class="py-2.5 rounded-xl text-[14px] font-bold transition ${!isIncome ? 'bg-uf-lime text-uf-bg shadow' : 'text-uf-muted hover:text-white'}">
+                            Траты
+                        </button>
+                    </div>
+
+                    ${heroCard}
+
+                    <!-- Аналитика по категориям -->
+                    <div class="bg-uf-card uf-border rounded-3xl p-4">
+                        <h2 class="text-[17px] font-bold mb-3">${isIncome ? 'Откуда приходит' : 'На что уходит'}</h2>
+                        ${summary.breakdown.length === 0 ? `
+                            <div class="text-[13px] text-uf-muted py-1">${isIncome ? 'Поступлений за этот период нет' : 'Трат за этот период нет'}</div>
+                        ` : `
+                            <div class="space-y-3">
+                                ${summary.breakdown.map(({ cat, sum }) => {
+                                    const pct = summary.total > 0 ? Math.round((sum / summary.total) * 100) : 0;
+                                    return `
+                                        <div>
+                                            <div class="flex items-center justify-between text-[14px] mb-1">
+                                                <span class="font-medium text-white flex items-center gap-2">
+                                                    <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${cat.color}"></span>
+                                                    ${esc(cat.name)}
+                                                </span>
+                                                <span class="font-semibold text-white">${formatRub(sum)} <span class="text-uf-muted text-[12px] font-normal">(${pct}%)</span></span>
+                                            </div>
+                                            <div class="w-full h-2 bg-white/[0.08] rounded-full overflow-hidden">
+                                                <div class="h-full rounded-full transition-all duration-300" style="width:${pct}%; background-color:${cat.color}"></div>
+                                            </div>
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                        `}
+                    </div>
+
+                    <!-- Список операций -->
+                    <div class="bg-uf-card uf-border rounded-3xl p-4">
+                        <div class="flex items-center justify-between mb-3">
+                            <h2 class="text-[17px] font-bold">${isIncome ? 'Поступления' : 'Траты'}</h2>
+                            <button onclick="openTransactionModal('${ui.moneySheet}')" class="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[12px] font-semibold text-white transition">
+                                + Добавить
+                            </button>
+                        </div>
+                        ${summary.items.length === 0 ? `
+                            <div class="py-5 text-center border border-dashed border-white/10 rounded-2xl">
+                                <div class="text-[14px] text-uf-muted">${isIncome ? 'Доходов пока нет' : 'Трат пока нет'}</div>
+                                <div class="text-[12px] text-[#6d717c] mt-1">${isIncome ? 'Напиши снизу: «+5000 стипендия»' : 'Напиши снизу: «шавуха 300»'}</div>
+                            </div>
+                        ` : `
+                            <div class="divide-y divide-white/[0.06]">
+                                ${summary.items.map(tx => {
+                                    const cat = getCategoryById(tx.type, tx.categoryId);
+                                    return `
+                                        <div class="py-2.5 flex items-center justify-between gap-3">
+                                            <div class="min-w-0 flex-1">
+                                                <div class="text-[15px] font-semibold text-white truncate">${esc(tx.title)}</div>
+                                                <div class="text-[12px] text-uf-muted mt-0.5 flex items-center gap-1.5">
+                                                    <span class="w-2 h-2 rounded-full shrink-0" style="background-color:${cat.color}"></span>
+                                                    <span>${isMonth ? tx.date + ' · ' : ''}${esc(tx.time)} · ${esc(cat.name)}</span>
+                                                </div>
+                                            </div>
+                                            <div class="flex items-center gap-2 shrink-0">
+                                                <span class="text-[15px] font-bold ${isIncome ? 'text-uf-emerald' : 'text-white'}">
+                                                    ${isIncome ? '+' : '−'}${formatRub(tx.amount)}
+                                                </span>
+                                                <button onclick="deleteTransaction(${tx.id})" class="w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-uf-muted hover:text-uf-coral transition" aria-label="Удалить">✕</button>
+                                            </div>
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                        `}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderProfile() {
+            const tgUser = getTelegramUser();
+            const isCloud = CloudStorageEngine.isCloudSupported();
+            const kb = (CloudStorageEngine.totalBytes / 1024).toFixed(2);
+            const displayName = tgUser?.first_name || 'Студент';
+            const initial = displayName.charAt(0).toUpperCase();
+            const customIncomes = state.categories.income.filter(c => c.isCustom);
+            const customExpenses = state.categories.expense.filter(c => c.isCustom);
+            const totalCustom = customIncomes.length + customExpenses.length;
+
+            return `
+                <div class="fade-in space-y-3.5">
+                    <!-- Шапка профиля -->
+                    <div class="pt-1 flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <h1 class="text-[26px] font-extrabold tracking-tight truncate">${esc(displayName)}</h1>
+                            ${tgUser?.username ? `<div class="text-[12px] text-uf-muted">@${esc(tgUser.username)}</div>` : ''}
+                            <div id="profile-academic-sub" class="text-[13px] text-uf-lime font-medium truncate mt-0.5">${esc(buildAcademicSubtitle())}</div>
+                        </div>
+                        <div class="w-12 h-12 shrink-0 rounded-2xl bg-uf-lime text-uf-bg flex items-center justify-center font-extrabold text-[19px]">
+                            ${esc(initial)}
+                        </div>
+                    </div>
+
+                    <!-- Учебный профиль -->
+                    <div class="bg-uf-card uf-border rounded-3xl p-4 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h2 class="text-[17px] font-bold">Учебный профиль</h2>
+                            <span class="text-[11px] text-uf-muted">автосохранение</span>
+                        </div>
+                        <div>
+                            <label class="block text-[12px] text-uf-muted mb-1">ВУЗ</label>
+                            <input
+                                type="text"
+                                value="${esc(state.profile.university)}"
+                                oninput="updateProfileField('university', this.value)"
+                                placeholder="Например, НГТУ, МГУ, ИТМО..."
+                                class="w-full h-11 bg-uf-elevated uf-border focus:border-uf-lime rounded-xl px-3.5 text-[14px] text-white outline-none transition"
+                            />
+                        </div>
+                        <div>
+                            <label class="block text-[12px] text-uf-muted mb-1">Специальность</label>
+                            <input
+                                type="text"
+                                value="${esc(state.profile.specialty)}"
+                                oninput="updateProfileField('specialty', this.value)"
+                                placeholder="Например, Программная инженерия"
+                                class="w-full h-11 bg-uf-elevated uf-border focus:border-uf-lime rounded-xl px-3.5 text-[14px] text-white outline-none transition"
+                            />
+                        </div>
+                        <div>
+                            <label class="block text-[12px] text-uf-muted mb-1.5">Курс</label>
+                            <div class="grid grid-cols-7 gap-1.5">
+                                ${COURSE_OPTIONS.map(c => `
+                                    <button type="button" onclick="selectCourse('${c}')" class="py-2 rounded-xl text-[12px] font-bold uf-border transition ${state.profile.course === c ? 'bg-uf-lime text-uf-bg border-uf-lime' : 'bg-uf-elevated text-uf-muted hover:text-white'}">
+                                        ${c}
+                                    </button>
+                                `).join('')}
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-[12px] text-uf-muted mb-1">Группа</label>
+                            <input
+                                type="text"
+                                value="${esc(state.profile.group)}"
+                                oninput="updateProfileField('group', this.value)"
+                                placeholder="Например, ИВТ-21"
+                                class="w-full h-11 bg-uf-elevated uf-border focus:border-uf-lime rounded-xl px-3.5 text-[14px] text-white outline-none transition"
+                            />
+                        </div>
+                    </div>
+
+                    <!-- Облачное хранилище -->
+                    <div class="bg-uf-card uf-border rounded-3xl p-4 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h2 class="text-[17px] font-bold">Облачное хранилище</h2>
+                            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${isCloud ? 'bg-uf-limeDim text-uf-lime' : 'bg-white/[0.06] text-uf-muted'}">
+                                ${isCloud ? 'Telegram Cloud' : 'Локально'}
+                            </span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 bg-uf-elevated rounded-2xl p-3 uf-border">
+                            <div>
+                                <div class="text-[15px] font-bold text-white">${kb} КБ</div>
+                                <div class="text-[11px] text-uf-muted">размер</div>
+                            </div>
+                            <div>
+                                <div class="text-[15px] font-bold text-white">${isCloud ? CloudStorageEngine.chunksCount : '—'}</div>
+                                <div class="text-[11px] text-uf-muted">чанков</div>
+                            </div>
+                            <div>
+                                <div class="text-[15px] font-bold text-white">${formatSyncTime(CloudStorageEngine.lastSyncedAt)}</div>
+                                <div class="text-[11px] text-uf-muted">синхр.</div>
+                            </div>
+                        </div>
+                        <button onclick="manualSyncNow()" class="w-full py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] uf-border text-[13px] font-semibold transition">
+                            Синхронизировать сейчас
+                        </button>
+                    </div>
+
+                    <!-- Бюджет (без даты следующего перевода) -->
+                    <form onsubmit="saveBudgetSettings(event)" class="bg-uf-card uf-border rounded-3xl p-4 space-y-3">
+                        <h2 class="text-[17px] font-bold">Бюджет</h2>
+                        <div>
+                            <label class="block text-[12px] text-uf-muted mb-1">Лимит на день (₽)</label>
+                            <input id="set-limit" type="number" min="0" value="${state.budget.dailyLimit}" class="w-full h-11 bg-uf-elevated uf-border focus:border-uf-lime rounded-xl px-3.5 text-[14px] text-white outline-none"/>
+                        </div>
+                        <div>
+                            <label class="block text-[12px] text-uf-muted mb-1">На руках (₽)</label>
+                            <input id="set-cash" type="number" value="${state.budget.cashOnHand}" class="w-full h-11 bg-uf-elevated uf-border focus:border-uf-lime rounded-xl px-3.5 text-[14px] text-white outline-none"/>
+                        </div>
+                        <button type="submit" class="w-full py-3 rounded-2xl bg-uf-lime text-uf-bg text-[14px] font-bold transition">Сохранить бюджет</button>
+                    </form>
+
+                    <!-- Данные и бэкап -->
+                    <div class="bg-uf-card uf-border rounded-3xl p-4 space-y-2.5">
+                        <h2 class="text-[17px] font-bold mb-1">Данные и бэкап</h2>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <button onclick="exportJSON()" class="py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] uf-border text-[13px] font-semibold transition">Экспорт JSON</button>
+                            <button onclick="triggerImportJSON()" class="py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] uf-border text-[13px] font-semibold transition">Импорт JSON</button>
+                        </div>
+
+                        ${totalCustom > 0 ? `
+                            <div class="pt-1">
+                                <button onclick="ui.showCustomCatsPanel=!ui.showCustomCatsPanel;render()" class="w-full py-2 px-3 rounded-xl bg-uf-elevated uf-border text-[12.5px] text-uf-muted flex items-center justify-between">
+                                    <span>Мои категории (${totalCustom})</span>
+                                    <span>${ui.showCustomCatsPanel ? '▲' : '▼'}</span>
+                                </button>
+                                ${ui.showCustomCatsPanel ? `
+                                    <div class="mt-2 space-y-1.5 bg-uf-elevated rounded-xl p-2.5 uf-border">
+                                        ${customIncomes.map(c => `
+                                            <div class="flex items-center justify-between text-[13px] py-1">
+                                                <span class="flex items-center gap-2"><span class="w-2 h-2 rounded-full" style="background:${c.color}"></span>${esc(c.name)} <span class="text-[11px] text-uf-emerald">(доход)</span></span>
+                                                <button onclick="deleteCustomCategory('income','${c.id}')" class="text-uf-muted hover:text-uf-coral px-1.5">✕</button>
+                                            </div>
+                                        `).join('')}
+                                        ${customExpenses.map(c => `
+                                            <div class="flex items-center justify-between text-[13px] py-1">
+                                                <span class="flex items-center gap-2"><span class="w-2 h-2 rounded-full" style="background:${c.color}"></span>${esc(c.name)} <span class="text-[11px] text-uf-coral">(трата)</span></span>
+                                                <button onclick="deleteCustomCategory('expense','${c.id}')" class="text-uf-muted hover:text-uf-coral px-1.5">✕</button>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                ` : ''}
+                            </div>
+                        ` : ''}
+
+                        <button onclick="confirmResetAll()" class="w-full py-3 rounded-2xl bg-uf-coralDim hover:bg-uf-coral/25 border border-uf-coral/30 text-uf-coral text-[14px] font-bold transition">
+                            Сбросить все данные
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function render() {
+            const content = document.getElementById('content');
+            if (ui.activeTab === 'today') content.innerHTML = renderToday();
+            else if (ui.activeTab === 'study') content.innerHTML = renderStudy();
+            else if (ui.activeTab === 'money') content.innerHTML = renderMoney();
+            else content.innerHTML = renderProfile();
+            updateNav();
+        }
+
+        /* =====================================================================
+           9. MODALS & CRUD EVENTS
+        ===================================================================== */
+        // --- Задачи ---
+        function toggleTask(id) {
+            const t = state.tasks.find(x => x.id === id);
+            if (!t) return;
+            t.done = !t.done;
+            hapticImpact('light');
+            saveState();
+            render();
+        }
+        function deleteTask(id) {
+            state.tasks = state.tasks.filter(x => x.id !== id);
+            hapticImpact('light');
+            saveState();
+            showToast('Задача удалена');
+            render();
+        }
+        function openAddTaskModal() {
+            openModal(`
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-[18px] font-bold">Новая задача</h3>
+                    <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-uf-muted">✕</button>
+                </div>
+                <form onsubmit="submitTaskModal(event)" class="space-y-3">
+                    <input id="m-task-title" required placeholder="Что нужно сделать?" class="w-full h-11 bg-uf-elevated uf-border focus:border-uf-lime rounded-xl px-3.5 text-[15px] text-white outline-none"/>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[12px] text-uf-muted mb-1">Время</label>
+                            <input id="m-task-time" type="time" class="w-full h-11 bg-uf-elevated uf-border rounded-xl px-3 text-[14px] text-white outline-none"/>
+                        </div>
+                        <div>
+                            <label class="block text-[12px] text-uf-muted mb-1">Длительность (мин)</label>
+                            <input id="m-task-dur" type="number" min="5" placeholder="30" class="w-full h-11 bg-uf-elevated uf-border rounded-xl px-3 text-[14px] text-white outline-none"/>
+                        </div>
+                    </div>
+                    <input id="m-task-note" placeholder="Заметка (необязательно)" class="w-full h-11 bg-uf-elevated uf-border focus:border-uf-lime rounded-xl px-3.5 text-[14px] text-white outline-none"/>
+                    <button type="submit" class="w-full py-3 rounded-2xl bg-uf-lime text-uf-bg font-bold text-[15px]">Добавить в план</button>
+                </form>
+            `);
+        }
+        function submitTaskModal(e) {
+            e.preventDefault();
+            const title = document.getElementById('m-task-title').value.trim();
+            if (!title) return;
+            state.tasks.push({
+                id: Date.now(),
+                date: ui.selectedDate,
+                title,
+                time: document.getElementById('m-task-time').value,
+                duration: Number(document.getElementById('m-task-dur').value) || '',
+                note: document.getElementById('m-task-note').value.trim(),
+                done: false
+            });
+            saveState();
+            closeModal();
+            hapticNotify('success');
+            showToast('Задача добавлена');
+            render();
+        }
+
+        // --- Итог дня ---
+        function openSummaryModal() {
+            const cur = state.summaries[ui.selectedDate] || '';
+            openModal(`
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-[18px] font-bold">Итог дня</h3>
+                    <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-uf-muted">✕</button>
+                </div>
+                <textarea id="m-summary-text" rows="4" placeholder="Как прошёл день? Главные мысли..." class="w-full bg-uf-elevated uf-border focus:border-uf-lime rounded-2xl p-3.5 text-[15px] text-white outline-none resize-none">${esc(cur)}</textarea>
+                <div class="flex gap-2.5 mt-4">
+                    <button onclick="closeModal()" class="flex-1 py-3 rounded-2xl bg-white/5 text-[15px] font-medium">Отмена</button>
+                    <button onclick="saveSummary()" class="flex-1 py-3 rounded-2xl bg-uf-lime text-uf-bg text-[15px] font-bold">Сохранить</button>
+                </div>
+            `);
+        }
+        function saveSummary() {
+            const text = document.getElementById('m-summary-text').value.trim();
+            if (!text) delete state.summaries[ui.selectedDate];
+            else state.summaries[ui.selectedDate] = text;
+            saveState();
+            closeModal();
+            hapticNotify('success');
+            showToast('Итог дня сохранён');
+            render();
+        }
+
+        // --- Расписание и пропуски ---
+        function toggleSkipClass(classId) {
+            if (!state.skippedClasses[ui.selectedDate]) state.skippedClasses[ui.selectedDate] = [];
+            const arr = state.skippedClasses[ui.selectedDate];
+            if (arr.includes(classId)) {
+                state.skippedClasses[ui.selectedDate] = arr.filter(id => id !== classId);
+                showToast('Пара возвращена');
+            } else {
+                arr.push(classId);
+                showToast('Пара пропущена на этот день');
+            }
+            hapticImpact('light');
+            saveState();
+            render();
+        }
+
+        function openClassModal(editId = null) {
+            const list = state.schedule[ui.selectedWeekday] || [];
+            const item = editId ? list.find(x => x.id === editId) : null;
+            openModal(`
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-[18px] font-bold">${item ? 'Редактировать пару' : 'Добавить пару'}</h3>
+                    <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-uf-muted">✕</button>
+                </div>
+                <form onsubmit="submitClassModal(event, ${editId || 'null'})" class="space-y-3">
+                    <select id="m-cls-day" class="w-full h-11 bg-uf-elevated uf-border rounded-xl px-3 text-[14px] text-white outline-none">
+                        ${WEEK_DAYS.map(d => `<option value="${d.idx}" ${d.idx === ui.selectedWeekday ? 'selected' : ''}>${d.full}</option>`).join('')}
+                    </select>
+                    <input id="m-cls-subject" required value="${esc(item?.subject || '')}" placeholder="Предмет (например, Физика)" class="w-full h-11 bg-uf-elevated uf-border focus:border-uf-lime rounded-xl px-3.5 text-[15px] text-white outline-none"/>
+                    <div class="grid grid-cols-3 gap-2">
+                        <select id="m-cls-type" class="w-full h-11 bg-uf-elevated uf-border rounded-xl px-2 text-[13px] text-white outline-none">
+                            ${['Лекция', 'Практика', 'Лабораторная', 'Семинар'].map(t => `<option value="${t}" ${item?.type === t ? 'selected' : ''}>${t}</option>`).join('')}
+                        </select>
+                        <input id="m-cls-start" required type="time" value="${item?.start || '09:00'}" class="w-full h-11 bg-uf-elevated uf-border rounded-xl px-2 text-[13px] text-white outline-none"/>
+                        <input id="m-cls-end" required type="time" value="${item?.end || '10:35'}" class="w-full h-11 bg-uf-elevated uf-border rounded-xl px-2 text-[13px] text-white outline-none"/>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <input id="m-cls-room" value="${esc(item?.room || '')}" placeholder="Аудитория" class="w-full h-11 bg-uf-elevated uf-border focus:border-uf-lime rounded-xl px-3 text-[14px] text-white outline-none"/>
+                        <input id="m-cls-teacher" value="${esc(item?.teacher || '')}" placeholder="Преподаватель" class="w-full h-11 bg-uf-elevated uf-border focus:border-uf-lime rounded-xl px-3 text-[14px] text-white outline-none"/>
+                    </div>
+                    <button type="submit" class="w-full py-3 rounded-2xl bg-uf-lime text-uf-bg font-bold text-[15px]">Сохранить</button>
+                </form>
+            `);
+        }
+
+        function submitClassModal(e, editId) {
+            e.preventDefault();
+            const wd = Number(document.getElementById('m-cls-day').value);
+            const payload = {
+                id: editId || Date.now(),
+                subject: document.getElementById('m-cls-subject').value.trim(),
+                type: document.getElementById('m-cls-type').value,
+                start: document.getElementById('m-cls-start').value,
+                end: document.getElementById('m-cls-end').value,
+                room: document.getElementById('m-cls-room').value.trim(),
+                teacher: document.getElementById('m-cls-teacher').value.trim()
+            };
+            if (editId) {
+                [1, 2, 3, 4, 5, 6].forEach(d => {
+                    state.schedule[d] = (state.schedule[d] || []).filter(x => x.id !== editId);
+                });
+            }
+            if (!state.schedule[wd]) state.schedule[wd] = [];
+            state.schedule[wd].push(payload);
+            state.schedule[wd].sort((a, b) => timeToMin(a.start) - timeToMin(b.start));
+            ui.selectedWeekday = wd;
+            saveState();
+            closeModal();
+            hapticNotify('success');
+            showToast(editId ? 'Пара обновлена' : 'Пара добавлена');
+            render();
+        }
+
+        function deleteClass(wd, id) {
+            state.schedule[wd] = (state.schedule[wd] || []).filter(x => x.id !== id);
+            hapticImpact('light');
+            saveState();
+            showToast('Пара удалена');
+            render();
+        }
+
+        // --- Экзамены и дедлайны ---
+        function openAddExamModal() {
+            openModal(`
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-[18px] font-bold">Новый дедлайн</h3>
+                    <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-uf-muted">✕</button>
+                </div>
+                <form onsubmit="submitExamModal(event)" class="space-y-3">
+                    <input id="m-ex-subject" required placeholder="Предмет (например, Физика)" class="w-full h-11 bg-uf-elevated uf-border focus:border-uf-lime rounded-xl px-3.5 text-[15px] text-white outline-none"/>
+                    <input id="m-ex-date" required type="date" value="${ui.selectedDate}" class="w-full h-11 bg-uf-elevated uf-border rounded-xl px-3.5 text-[14px] text-white outline-none"/>
+                    <input id="m-ex-note" placeholder="Заметка (экзамен, сдать лабу №3...)" class="w-full h-11 bg-uf-elevated uf-border focus:border-uf-lime rounded-xl px-3.5 text-[14px] text-white outline-none"/>
+                    <button type="submit" class="w-full py-3 rounded-2xl bg-uf-lime text-uf-bg font-bold text-[15px]">Добавить</button>
+                </form>
+            `);
+        }
+        function submitExamModal(e) {
+            e.preventDefault();
+            state.exams.push({
+                id: Date.now(),
+                subject: document.getElementById('m-ex-subject').value.trim(),
+                date: document.getElementById('m-ex-date').value,
+                note: document.getElementById('m-ex-note').value.trim(),
+                done: false
+            });
+            saveState();
+            closeModal();
+            hapticNotify('success');
+            showToast('Дедлайн добавлен');
+            render();
+        }
+        function toggleExam(id) {
+            const ex = state.exams.find(x => x.id === id);
+            if (!ex) return;
+            ex.done = !ex.done;
+            hapticImpact('light');
+            saveState();
+            render();
+        }
+        function deleteExam(id) {
+            state.exams = state.exams.filter(x => x.id !== id);
+            hapticImpact('light');
+            saveState();
+            showToast('Дедлайн удалён');
+            render();
+        }
+
+        // --- Модалка добавления Дохода / Траты с инлайн-созданием категории и временем ЧЧ:ММ ---
+        function openTransactionModal(type = 'expense') {
+            ui.modalTxType = type;
+            ui.modalSelectedCatId = (state.categories[type][0] || {}).id || '';
+            ui.modalShowNewCat = false;
+            renderTransactionModal();
+        }
+
+        function switchModalTxType(type) {
+            hapticImpact('light');
+            ui.modalTxType = type;
+            ui.modalSelectedCatId = (state.categories[type][0] || {}).id || '';
+            ui.modalShowNewCat = false;
+            // Сохраняем введённые значения перед перерисовкой
+            const amount = document.getElementById('m-tx-amount')?.value || '';
+            const title = document.getElementById('m-tx-title')?.value || '';
+            const date = document.getElementById('m-tx-date')?.value || ui.selectedDate;
+            const time = document.getElementById('m-tx-time')?.value || getNowTime();
+            renderTransactionModal({ amount, title, date, time });
+        }
+
+        function renderModalCategoryChips() {
+            const container = document.getElementById('m-cat-chips');
+            const inlineBox = document.getElementById('m-new-cat-box');
+            if (!container || !inlineBox) return;
+
+            const cats = state.categories[ui.modalTxType] || [];
+            const activeAccent = ui.modalTxType === 'income' ? 'border-uf-emerald bg-uf-emeraldDim text-white' : 'border-uf-lime bg-uf-limeDim text-white';
+
+            container.innerHTML = `
+                ${cats.map(c => {
+                    const active = c.id === ui.modalSelectedCatId;
+                    return `
+                        <button type="button" onclick="selectModalCategory('${c.id}')" class="px-3 py-1.5 rounded-full text-[13px] font-medium border transition flex items-center gap-1.5 ${active ? activeAccent : 'border-white/10 bg-uf-elevated text-uf-muted hover:text-white'}">
+                            <span class="w-2 h-2 rounded-full" style="background-color:${c.color}"></span>
+                            <span>${esc(c.name)}</span>
+                        </button>
+                    `;
+                }).join('')}
+                <button type="button" onclick="toggleInlineNewCategory()" class="px-3 py-1.5 rounded-full text-[13px] font-semibold border border-dashed border-white/25 text-white/80 hover:border-uf-lime hover:text-uf-lime transition">
+                    + Новая
+                </button>
+            `;
+
+            if (ui.modalShowNewCat) {
+                inlineBox.classList.remove('hidden');
+                inlineBox.innerHTML = `
+                    <div class="flex items-center gap-2 mt-2.5">
+                        <input id="m-new-cat-name" type="text" placeholder="Название новой категории" class="flex-1 h-10 bg-uf-elevated uf-border focus:border-uf-lime rounded-xl px-3 text-[13.5px] text-white outline-none"/>
+                        <button type="button" onclick="confirmInlineNewCategory()" class="h-10 px-3.5 rounded-xl bg-uf-lime text-uf-bg text-[13px] font-bold shrink-0">Создать</button>
+                    </div>
+                `;
+                setTimeout(() => document.getElementById('m-new-cat-name')?.focus(), 30);
+            } else {
+                inlineBox.classList.add('hidden');
+                inlineBox.innerHTML = '';
+            }
+        }
+
+        function selectModalCategory(catId) {
+            hapticImpact('light');
+            ui.modalSelectedCatId = catId;
+            renderModalCategoryChips();
+        }
+
+        function toggleInlineNewCategory() {
+            hapticImpact('light');
+            ui.modalShowNewCat = !ui.modalShowNewCat;
+            renderModalCategoryChips();
+        }
+
+        function confirmInlineNewCategory() {
+            const input = document.getElementById('m-new-cat-name');
+            if (!input) return;
+            const created = createCustomCategory(ui.modalTxType, input.value);
+            if (!created) return;
+            ui.modalSelectedCatId = created.id;
+            ui.modalShowNewCat = false;
+            hapticNotify('success');
+            showToast(`Категория «${created.name}» создана`);
+            renderModalCategoryChips();
+        }
+
+        function renderTransactionModal(prefill = {}) {
+            const isIncome = ui.modalTxType === 'income';
+            const dateVal = prefill.date || ui.selectedDate;
+            const timeVal = prefill.time || getNowTime();
+
+            openModal(`
+                <div class="flex items-center justify-between mb-3.5">
+                    <h3 class="text-[18px] font-bold">${isIncome ? 'Новый доход' : 'Новая трата'}</h3>
+                    <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-uf-muted">✕</button>
+                </div>
+
+                <!-- Переключатель Доход / Трата -->
+                <div class="grid grid-cols-2 gap-1.5 bg-uf-elevated rounded-2xl p-1 mb-4 uf-border">
+                    <button type="button" onclick="switchModalTxType('income')" class="py-2 rounded-xl text-[13px] font-bold transition ${isIncome ? 'bg-uf-emerald text-uf-bg' : 'text-uf-muted'}">Доход</button>
+                    <button type="button" onclick="switchModalTxType('expense')" class="py-2 rounded-xl text-[13px] font-bold transition ${!isIncome ? 'bg-uf-lime text-uf-bg' : 'text-uf-muted'}">Трата</button>
+                </div>
+
+                <form onsubmit="submitTransactionModal(event)" class="space-y-3.5">
+                    <div>
+                        <label class="block text-[12px] text-uf-muted mb-1">Сумма (₽)</label>
+                        <input id="m-tx-amount" required type="number" min="1" value="${esc(prefill.amount || '')}" placeholder="0" class="w-full h-12 bg-uf-elevated uf-border focus:border-uf-lime rounded-xl px-3.5 text-[20px] font-bold text-white outline-none"/>
+                    </div>
+
+                    <div>
+                        <label class="block text-[12px] text-uf-muted mb-1">Название</label>
+                        <input id="m-tx-title" required value="${esc(prefill.title || '')}" placeholder="${isIncome ? 'Например, Стипендия за декабрь' : 'Например, Кофе в столовой'}" class="w-full h-11 bg-uf-elevated uf-border focus:border-uf-lime rounded-xl px-3.5 text-[14.5px] text-white outline-none"/>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[12px] text-uf-muted mb-1">Дата</label>
+                            <input id="m-tx-date" required type="date" value="${dateVal}" class="w-full h-11 bg-uf-elevated uf-border rounded-xl px-3 text-[14px] text-white outline-none"/>
+                        </div>
+                        <div>
+                            <label class="block text-[12px] text-uf-muted mb-1">Время (ЧЧ:ММ)</label>
+                            <input id="m-tx-time" required type="time" value="${timeVal}" class="w-full h-11 bg-uf-elevated uf-border rounded-xl px-3 text-[14px] text-white outline-none"/>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-[12px] text-uf-muted mb-1.5">Категория</label>
+                        <div id="m-cat-chips" class="flex flex-wrap gap-2"></div>
+                        <div id="m-new-cat-box" class="hidden"></div>
+                    </div>
+
+                    <button type="submit" class="w-full py-3 rounded-2xl ${isIncome ? 'bg-uf-emerald' : 'bg-uf-lime'} text-uf-bg font-bold text-[15px] mt-1">
+                        ${isIncome ? 'Сохранить доход' : 'Сохранить трату'}
+                    </button>
+                </form>
+            `);
+            renderModalCategoryChips();
+        }
+
+        function submitTransactionModal(e) {
+            e.preventDefault();
+            const amount = Number(document.getElementById('m-tx-amount').value);
+            const title = document.getElementById('m-tx-title').value.trim();
+            const date = document.getElementById('m-tx-date').value || ui.selectedDate;
+            const time = document.getElementById('m-tx-time').value || getNowTime();
+            if (!amount || amount <= 0) return;
+
+            addTransaction({
+                type: ui.modalTxType,
+                title,
+                amount,
+                categoryId: ui.modalSelectedCatId,
+                date,
+                time
+            });
+            ui.moneySheet = ui.modalTxType;
+            closeModal();
+            hapticNotify('success');
+            showToast(ui.modalTxType === 'income' ? `Доход +${formatRub(amount)}` : `Трата −${formatRub(amount)}`);
+            render();
+        }
+
+        /* =====================================================================
+           10. EXPORT / IMPORT / RESET
+        ===================================================================== */
+        function downloadFile(content, filename, mime) {
+            const blob = new Blob([content], { type: mime });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function exportCSV() {
+            if (state.transactions.length === 0) {
+                showToast('Нет операций для экспорта');
+                return;
+            }
+            const rows = [['Дата', 'Время', 'Тип', 'Категория', 'Название', 'Сумма']];
+            state.transactions.forEach(tx => {
+                const cat = getCategoryById(tx.type, tx.categoryId);
+                rows.push([
+                    tx.date,
+                    tx.time,
+                    tx.type === 'income' ? 'Доход' : 'Трата',
+                    `"${cat.name.replace(/"/g, '""')}"`,
+                    `"${tx.title.replace(/"/g, '""')}"`,
+                    tx.type === 'income' ? tx.amount : -tx.amount
+                ]);
+            });
+            const csv = '\uFEFF' + rows.map(r => r.join(';')).join('\n');
+            downloadFile(csv, `uniflow-finance-${toISODate(new Date())}.csv`, 'text/csv;charset=utf-8;');
+            showToast('CSV экспортирован');
+        }
+
+        function exportJSON() {
+            downloadFile(JSON.stringify(state, null, 2), `uniflow-backup-${toISODate(new Date())}.json`, 'application/json');
+            showToast('Бэкап JSON сохранён');
+        }
+
+        function triggerImportJSON() {
+            document.getElementById('import-json-input').click();
+        }
+
+        function handleImportJSON(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => {
+                try {
+                    const imported = JSON.parse(ev.target.result);
+                    state = normalizeOrMigrateState(imported);
+                    saveState();
+                    hapticNotify('success');
+                    showToast('Бэкап загружен и синхронизируется');
+                    render();
+                } catch (err) {
+                    showToast('Ошибка: некорректный JSON');
+                }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        }
+
+        function confirmResetAll() {
+            openModal(`
+                <div class="text-center py-2">
+                    <div class="w-12 h-12 rounded-2xl bg-uf-coralDim text-uf-coral flex items-center justify-center mx-auto mb-3 text-2xl">⚠️</div>
+                    <h3 class="text-[19px] font-bold mb-1.5">Сбросить все данные?</h3>
+                    <p class="text-[14px] text-uf-muted mb-5">Будут очищены профиль, задачи, расписание, доходы, траты и облачное хранилище Telegram Cloud.</p>
+                    <div class="flex gap-2.5">
+                        <button onclick="closeModal()" class="flex-1 py-3 rounded-2xl bg-white/5 text-[15px] font-medium">Отмена</button>
+                        <button onclick="executeResetAll()" class="flex-1 py-3 rounded-2xl bg-uf-coral text-uf-bg text-[15px] font-bold">Сбросить</button>
+                    </div>
+                </div>
+            `);
+        }
+
+        async function executeResetAll() {
+            await CloudStorageEngine.clearAll();
+            state = getEmptyState();
+            closeModal();
+            hapticNotify('success');
+            showToast('Все данные очищены');
+            render();
+        }
+
+        /* =====================================================================
+           11. BOOTSTRAP
+        ===================================================================== */
+        async function bootstrap() {
+            initTelegramSDK();
+            state = await CloudStorageEngine.load();
+            render();
+            updateSyncUI();
+
+            const splash = document.getElementById('splash-screen');
+            if (splash) {
+                splash.style.opacity = '0';
+                setTimeout(() => splash.classList.add('hidden'), 280);
+            }
+        }
+
+        bootstrap();
+    </script>
+</body>
+</html>
